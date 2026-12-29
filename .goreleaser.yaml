@@ -42,5 +42,10 @@ aurs:
 checksum:
   name_template: checksums.txt
 
+release:
+  prerelease: auto # v0.2.0-rc1 is not offered as the newest version
+  header: |
+    See the [README](https://github.com/Mohamedaslam227/uhoh#install) for how to install it.
+
 changelog:
   use: github-native

@@ -1,12 +1,19 @@
 <h1><img src="docs/images/logo.svg" alt="uhoh" width="300"></h1>
 
-What you say when something breaks.
+**What you say when something breaks.** See and manage your Kubernetes clusters, and the
+Postgres and Redis servers in them, from one terminal command.
 
-`uhoh` is one terminal command that shows what runs in your Kubernetes clusters, what is
-broken and why. It also opens the Postgres and Redis servers inside them. It is free and
-works on Linux and Mac.
+[![test](https://github.com/Mohamedaslam227/uhoh/actions/workflows/test.yml/badge.svg)](https://github.com/Mohamedaslam227/uhoh/actions/workflows/test.yml)
+[![release](https://img.shields.io/github/v/release/Mohamedaslam227/uhoh)](https://github.com/Mohamedaslam227/uhoh/releases/latest)
+[![license](https://img.shields.io/github/license/Mohamedaslam227/uhoh)](LICENSE)
+
+`uhoh` starts with what is broken and says it in plain words: "keeps crashing and restarting",
+not only `CrashLoopBackOff`. From there you open the logs, see what changed, look into the
+database and fix it, without leaving the terminal. It is free and works on Linux and Mac.
 
 ![The overview of a cluster](docs/images/workspace.png)
+
+**[Install](#install)** · **[Start](#start)** · **[What it does](#what-it-does)** · **[Keys](#keys)** · **[Settings](#settings)** · **[Is it safe?](#is-it-safe)** · **[Contribute](#contribute)**
 
 ## Install
 
@@ -38,6 +45,9 @@ sudo dnf install ./uhoh_linux_amd64.rpm   # Fedora, Red Hat
 sudo apk add --allow-untrusted ./uhoh_linux_amd64.apk   # Alpine
 ```
 
+**Update** with `brew update && brew upgrade uhoh`, or run the install command again.
+**Remove** with `brew uninstall uhoh`, or delete `~/.local/bin/uhoh`.
+
 ## Start
 
 ```sh
@@ -52,39 +62,95 @@ uhoh          # the current cluster of your kubeconfig
 | `-demo` | the made-up cluster |
 | `-version` | the version, for a bug report |
 
-In a pipe, such as `uhoh | grep checkout`, it prints the pods as text.
+`uhoh` reads the same kubeconfig as `kubectl`, and shows what your account may see. In a pipe,
+such as `uhoh | grep checkout`, it prints the pods as text.
+
+**Good to have:**
+
+- [metrics-server](https://github.com/kubernetes-sigs/metrics-server) in the cluster, for CPU and
+  memory. Everything else works without it.
+- `kubectl` on your computer, only to open a shell in a pod.
 
 ## What it does
 
-- **Overview:** problems first, in plain words, with recent changes and warnings under them.
-- **Every resource**, also custom ones, with facts, events, YAML and history.
-- **Logs** that open at once and follow live. They are easy to read whatever the format, and
-  you can search them without losing a line. Open a Deployment to read all its pods together.
-- **Connected:** which Services reach a pod, and which ConfigMaps and Secrets it needs or misses.
+### Finds the problem
+
+- **Overview:** what needs attention, who uses the most CPU and memory, and the newest changes and
+  warnings.
+- **Every resource** in the cluster, also custom ones, with facts, events, YAML and history.
+- **Connected:** which Services and Ingresses reach a pod, and which ConfigMaps, Secrets and volumes
+  it needs. Missing ones stand out.
+- **Changes:** one list of what changed and when, from Deployments and Helm.
 - **Right-sizing:** what pods use, compared with what they ask for.
-- **Postgres and Redis or Valkey:** tables and rows, slow queries, locks, streams, keys and
-  more. It only reads. It finds the port, and asks for a password only if the server wants one.
-- **Changes:** restart, scale, change an image, go back to an older version, or edit.
+- **Many clusters:** press `c` to switch. Your kubeconfig stays as it is.
+
+### Makes logs readable
+
+![Logs](docs/images/logs.png)
+
+- The last lines show at once, then new ones follow live. Older ones load behind them.
+- `uhoh` finds the level and the message in JSON, `key=value` and other common formats, and puts
+  the rest behind them in grey. `v` shows the original line.
+- `/` finds a word without hiding the other lines, `e` shows only errors and warnings, and `p`
+  shows the log from before the last restart.
+- Press `l` on a Deployment, Service or Job to read all its pods as one log.
+
+### Opens your databases
+
+![Databases in the cluster](docs/images/databases.png)
+
+`uhoh` recognises Postgres, Redis and Valkey pods and finds their port. Press Enter to open one.
+You need no other program and no port to forward. It asks for a password only if the server wants
+one.
+
+| | You see |
+|---|---|
+| **Postgres** | tables with their rows and structure, databases, slow queries, connections, and your own queries with `e` |
+| **Redis and Valkey** | streams and their groups, keys in folders, databases, the slow log and clients |
+
+It only reads. Slow queries need the `pg_stat_statements` extension in Postgres.
+
+### Fixes it
+
+Press `a` to restart, scale, change an image, go back to an old version, edit the YAML in your own
+editor, open a shell, forward a port or delete a pod. For a change you first see the difference and
+the risks, such as a Postgres version that can't read the old data. Only `y` does it.
+
+### Fits you
+
+`t` switches between two layouts: the workspace you saw above, and a map with one block for every
+pod.
+
+![The map](docs/images/map.png)
 
 ## Keys
 
 | Key | Does |
 |---|---|
 | `↑` `↓` `enter` `esc` | move, open, back |
+| `←` | go to the sidebar |
 | `/` | find in what you see |
 | `:` | go to anything: a page, namespace, cluster or pod |
+| `n` `N` | next or previous problem |
+| `f` | choose a namespace |
+| `c` | switch the cluster |
 | `l` | logs |
-| `n` | next problem |
 | `a` | actions |
-| `t` | switch the layout: workspace or map |
+| `s` | sort pods by problems, CPU, memory, restarts or age |
+| `t` | switch the layout |
 | `T` | choose other colours |
 | `?` | all keys |
+| `q` | quit |
 
-The bottom of the screen always shows the keys that work now, and the matching `kubectl`
-command.
+The bottom of the screen always shows the keys that work now, and the matching `kubectl` command.
 
-![The map](docs/images/map.png)
-![Logs](docs/images/logs.png)
+## Settings
+
+`uhoh` remembers your layout and colours in `~/.config/uhoh/config.yaml`. There is nothing to set up.
+
+It comes with four themes: catppuccin, gruvbox, nord and high-contrast, each for dark and light
+terminals. To make your own, put a file with colours in `~/.config/uhoh/themes`.
+[Here is how](docs/themes.md).
 
 ## Is it safe?
 
@@ -94,14 +160,20 @@ command.
 - Nothing is installed in your cluster, and `uhoh` sends nothing to anyone else.
 - To open Postgres without a password, it runs a small script in the pod, as `kubectl exec`
   does. You can read it: [inside.sh](internal/tools/postgres/inside.sh).
+- Logs are kept in a temporary file that only your user can read, until you leave the page.
 
-CPU and memory need [metrics-server](https://github.com/kubernetes-sigs/metrics-server) in
-the cluster.
+Did you find a safety problem? Please [report it privately](SECURITY.md).
 
 ## Contribute
 
-New colours need no Go at all, and a new database type is one folder. You don't need a cluster
-to work on it. Start with [CONTRIBUTING.md](CONTRIBUTING.md).
+You don't need a cluster to help: `uhoh -demo` has a made-up one.
+
+- **Colours:** one YAML file, no Go needed. [Themes](docs/themes.md)
+- **A new database type:** one folder. [Tools](docs/tools.md)
+- **A new page or layout:** [Pages and layouts](docs/pages.md)
+- **A problem or an idea:** [open an issue](https://github.com/Mohamedaslam227/uhoh/issues/new/choose)
+
+Start with [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 

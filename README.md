@@ -1,4 +1,4 @@
-# uhoh
+<h1><img src="docs/images/logo.svg" alt="uhoh" width="300"></h1>
 
 What you say when something breaks.
 
@@ -8,17 +8,38 @@ works on Linux and Mac.
 
 ![The overview of a cluster](docs/images/workspace.png)
 
-## Try it
+## Install
 
-You need [Go](https://go.dev/dl/) 1.27.5 or newer.
+**Homebrew**, on Mac or Linux:
 
 ```sh
-go install github.com/Mohamedaslam227/uhoh/cmd/uhoh@latest
-uhoh -demo    # a made-up cluster, so you need nothing else
-uhoh          # the current cluster of your kubeconfig
+brew tap Mohamedaslam227/uhoh https://github.com/Mohamedaslam227/uhoh
+brew install uhoh
 ```
 
-If your shell can't find `uhoh`, add Go's folder to your path: `export PATH=$PATH:$(go env GOPATH)/bin`
+**One command**, on Mac or Linux. It checks the download and puts `uhoh` in `~/.local/bin`
+([read it first](install.sh)):
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/Mohamedaslam227/uhoh/main/install.sh | sh
+```
+
+**Packages** for Debian and Ubuntu (`.deb`), Fedora and Red Hat (`.rpm`), Alpine (`.apk`), and
+the plain program are on the
+[releases page](https://github.com/Mohamedaslam227/uhoh/releases/latest). For example:
+
+```sh
+sudo apt install ./uhoh_linux_amd64.deb   # Debian, Ubuntu
+sudo dnf install ./uhoh_linux_amd64.rpm   # Fedora, Red Hat
+sudo apk add --allow-untrusted ./uhoh_linux_amd64.apk   # Alpine
+```
+
+## Start
+
+```sh
+uhoh -demo    # a made-up cluster, to look around
+uhoh          # the current cluster of your kubeconfig
+```
 
 | Option | |
 |---|---|

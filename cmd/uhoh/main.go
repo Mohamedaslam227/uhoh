@@ -32,10 +32,10 @@ func run() error {
 	contextName := flag.String("context", "", "kubeconfig context (default: the current one)")
 	namespace := flag.String("n", "", "namespace (default: all)")
 	fake := flag.Bool("demo", false, "show a made-up cluster, to try uhoh without one")
-	version := flag.Bool("version", false, "print the version")
+	showVersion := flag.Bool("version", false, "print the version")
 	flag.Parse()
 
-	if *version {
+	if *showVersion {
 		fmt.Println("uhoh", versionText())
 		return nil
 	}
@@ -78,8 +78,13 @@ func run() error {
 	return printPods(cluster, *namespace)
 }
 
+var version string // set when a release is built
+
 // versionText is the release, or the commit it was built from.
 func versionText() string {
+	if version != "" {
+		return version
+	}
 	if info, ok := debug.ReadBuildInfo(); ok {
 		return info.Main.Version
 	}

@@ -1,0 +1,46 @@
+# Builds the downloads. Try it with: goreleaser release --snapshot --clean
+version: 2
+project_name: uhoh
+
+builds:
+  - main: ./cmd/uhoh
+    env: [CGO_ENABLED=0]
+    goos: [linux, darwin]
+    goarch: [amd64, arm64]
+    flags: [-trimpath]
+    ldflags: ["-s -w -X main.version=v{{ .Version }}"]
+    mod_timestamp: "{{ .CommitTimestamp }}"
+
+archives:
+  - name_template: "uhoh_{{ .Os }}_{{ .Arch }}"
+    files: [LICENSE, README.md]
+
+nfpms:
+  - file_name_template: "uhoh_{{ .Os }}_{{ .Arch }}"
+    formats: [deb, rpm, apk]
+    maintainer: The uhoh contributors <109504766+Mohamedaslam227@users.noreply.github.com>
+    description: See and manage your Kubernetes clusters and databases in the terminal
+    homepage: https://github.com/Mohamedaslam227/uhoh
+    license: MIT
+    section: utils
+
+# The Arch Linux user repository. Skipped until the secret AUR_KEY exists.
+aurs:
+  - name: uhoh-bin
+    homepage: https://github.com/Mohamedaslam227/uhoh
+    description: See and manage your Kubernetes clusters and databases in the terminal
+    license: MIT
+    provides: [uhoh]
+    conflicts: [uhoh]
+    private_key: "{{ .Env.AUR_KEY }}"
+    git_url: ssh://aur@aur.archlinux.org/uhoh-bin.git
+    skip_upload: '{{ if .Env.AUR_KEY }}auto{{ else }}true{{ end }}'
+    package: |-
+      install -Dm755 "./uhoh" "${pkgdir}/usr/bin/uhoh"
+      install -Dm644 "./LICENSE" "${pkgdir}/usr/share/licenses/uhoh/LICENSE"
+
+checksum:
+  name_template: checksums.txt
+
+changelog:
+  use: github-native

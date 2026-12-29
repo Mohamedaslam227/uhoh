@@ -1,0 +1,23 @@
+# Easy to read in bright light, on a projector, or with weak eyes.
+
+dark:
+  accent: "#5fd7ff"
+  muted: "#d0d0d0"
+  selected: "#303090"
+  on_badge: "#000000"
+  bad: "#ff7070"
+  warning: "#ffff00"
+  changing: "#80c0ff"
+  good: "#60ff60"
+  names: ["#ffa0ff", "#5fd7ff", "#ffb060", "#c0b0ff", "#80ffe0"]
+
+light:
+  accent: "#0000c0"
+  muted: "#404040"
+  selected: "#b8d0ff"
+  on_badge: "#ffffff"
+  bad: "#b00000"
+  warning: "#704000"
+  changing: "#005080"
+  good: "#006000"
+  names: ["#800080", "#0000c0", "#803000", "#4020a0", "#005050"]

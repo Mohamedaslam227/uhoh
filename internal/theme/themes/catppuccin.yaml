@@ -1,0 +1,26 @@
+# The standard theme. Copy this file to make your own.
+#
+# Red, yellow and green are only used for health, so keep them easy to tell apart.
+# "names" are used to tell pods and database types apart, so avoid health colours there.
+
+dark: # for terminals with a dark background
+  accent: "#89b4fa" # titles, keys, bars
+  muted: "#8b90a8" # less important text
+  selected: "#3b4261" # background of the highlighted row
+  on_badge: "#1e1e2e" # text on a coloured background
+  bad: "#f38ba8"
+  warning: "#f9e2af"
+  changing: "#89dceb"
+  good: "#a6e3a1"
+  names: ["#74c7ec", "#cba6f7", "#f5c2e7", "#b4befe", "#94e2d5", "#89b4fa"]
+
+light: # for terminals with a light background
+  accent: "#1e66f5"
+  muted: "#6c6f85"
+  selected: "#ccd7f5"
+  on_badge: "#ffffff"
+  bad: "#d20f39"
+  warning: "#b5651d"
+  changing: "#0a7ea4"
+  good: "#2f7d1f"
+  names: ["#0a7ea4", "#8839ef", "#a83e8c", "#5a6acf", "#2b7a78", "#1e66f5"]

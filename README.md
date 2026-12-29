@@ -14,8 +14,12 @@ works on Linux and Mac.
 
 ```sh
 brew tap Mohamedaslam227/uhoh https://github.com/Mohamedaslam227/uhoh
+brew trust --formula mohamedaslam227/uhoh/uhoh
 brew install uhoh
 ```
+
+The second line is for new versions of Homebrew, which ask you to trust everything that is not
+in their own list. If yours doesn't know `trust`, skip it.
 
 **One command**, on Mac or Linux. It checks the download and puts `uhoh` in `~/.local/bin`
 ([read it first](install.sh)):

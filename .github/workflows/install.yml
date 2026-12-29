@@ -1,0 +1,43 @@
+name: install
+
+# Installs a release the way people do, from the real downloads. It runs after every
+# release, and you can start it yourself in the Actions tab.
+on:
+  workflow_call:
+    inputs:
+      version: { type: string, required: true }
+  workflow_dispatch:
+    inputs:
+      version: { type: string, required: true, description: "such as v0.1.0" }
+
+permissions:
+  contents: read
+
+env:
+  VERSION: ${{ inputs.version }}
+
+jobs:
+  install:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - name: With the script
+        run: |
+          UHOH_VERSION=$VERSION UHOH_DIR=$RUNNER_TEMP/bin sh install.sh
+          test "$("$RUNNER_TEMP/bin/uhoh" -version)" = "uhoh $VERSION"
+      - name: With Homebrew
+        if: ${{ !contains(inputs.version, '-') }}
+        run: |
+          for brew in /home/linuxbrew/.linuxbrew/bin/brew /opt/homebrew/bin/brew /usr/local/bin/brew; do
+            if [ -x $brew ]; then eval "$($brew shellenv)"; break; fi
+          done
+          brew tap Mohamedaslam227/uhoh https://github.com/Mohamedaslam227/uhoh
+          brew trust --formula mohamedaslam227/uhoh/uhoh
+          brew install uhoh
+          test "$("$(brew --prefix)/bin/uhoh" -version)" = "uhoh $VERSION"
+          brew test uhoh

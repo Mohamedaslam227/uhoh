@@ -40,28 +40,8 @@ jobs:
           git commit -m "Homebrew: $GITHUB_REF_NAME"
           git push origin main
 
-  # Install it the way people do, from the real downloads.
   install:
     needs: release
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@v7
-      - name: With the script
-        run: |
-          UHOH_VERSION=$GITHUB_REF_NAME UHOH_DIR=$RUNNER_TEMP/bin sh install.sh
-          test "$("$RUNNER_TEMP/bin/uhoh" -version)" = "uhoh $GITHUB_REF_NAME"
-      - name: With Homebrew
-        if: ${{ !contains(github.ref_name, '-') }}
-        run: |
-          eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv 2>/dev/null || /opt/homebrew/bin/brew shellenv)"
-          brew tap Mohamedaslam227/uhoh https://github.com/Mohamedaslam227/uhoh
-          brew install uhoh
-          test "$("$(brew --prefix)/bin/uhoh" -version)" = "uhoh $GITHUB_REF_NAME"
-          brew test uhoh
+    uses: ./.github/workflows/install.yml
+    with:
+      version: ${{ github.ref_name }}

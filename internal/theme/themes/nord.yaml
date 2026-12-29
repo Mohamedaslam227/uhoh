@@ -1,0 +1,23 @@
+# Cool blue and grey.
+
+dark:
+  accent: "#88c0d0"
+  muted: "#98a4bb"
+  selected: "#434c5e"
+  on_badge: "#2e3440"
+  bad: "#e07a84"
+  warning: "#ebcb8b"
+  changing: "#81a1c1"
+  good: "#a3be8c"
+  names: ["#b48ead", "#88c0d0", "#d08770", "#8fbcbb", "#81a1c1"]
+
+light:
+  accent: "#3b6ea5"
+  muted: "#5e6a80"
+  selected: "#d8dee9"
+  on_badge: "#ffffff"
+  bad: "#b3303c"
+  warning: "#8f6000"
+  changing: "#2b7a8c"
+  good: "#4f7a38"
+  names: ["#8a5a85", "#3b6ea5", "#a0522d", "#2b7a8c", "#5b5ea6"]

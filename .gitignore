@@ -1,0 +1,10 @@
+# What go build makes
+/uhoh
+/dist/
+*.test
+*.out
+
+# Editors
+.idea/
+.vscode/
+.DS_Store

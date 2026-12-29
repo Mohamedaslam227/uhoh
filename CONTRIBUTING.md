@@ -77,4 +77,14 @@ Tests with a real Postgres need Docker. The commands are above `TestPostgres` in
 [postgres_test.go](internal/tools/postgres/postgres_test.go) and
 above `TestPostgresInsideThePod` in [socket_test.go](internal/tools/kubernetes/socket_test.go). GitHub runs all of them for you.
 
+## Make a release
+
+Only for maintainers. A tag builds everything, puts it on the releases page and updates
+Homebrew:
+
+```sh
+git tag v0.2.0
+git push origin v0.2.0
+```
+
 By contributing you agree that your work is published under the [MIT license](LICENSE).

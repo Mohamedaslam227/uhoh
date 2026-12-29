@@ -142,7 +142,7 @@ func TestEditor(t *testing.T) {
 	cache := t.TempDir()
 	t.Setenv("XDG_CACHE_HOME", cache)
 	t.Setenv("VISUAL", "")
-	t.Setenv("EDITOR", "sed -i s/2/3/") // an editor with options
+	t.Setenv("EDITOR", "perl -pi -e s/2/3/") // an editor with options, the same on Linux and Mac
 	file, err := writeTemporary("spec: 2\n")
 	if err != nil {
 		t.Fatal(err)

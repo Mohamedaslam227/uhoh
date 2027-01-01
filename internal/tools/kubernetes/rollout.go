@@ -205,13 +205,5 @@ func WithRollouts(t Table, rollouts map[string]Rollout) Table {
 	if !problems {
 		return t
 	}
-	// The whole message is too long for the list, so it is in the details.
-	last := len(t.Columns)
-	t.Columns = append(t.Columns, Column{Name: "Problem", Wide: true})
-	for i, row := range t.Rows {
-		if len(row.Cells) == last {
-			t.Rows[i].Cells = append(slices.Clone(row.Cells), rollouts[row.Namespace+"/"+row.Name].Problem)
-		}
-	}
-	return t
+	return withProblem(t, func(row Row) string { return rollouts[row.Namespace+"/"+row.Name].Problem })
 }

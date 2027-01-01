@@ -24,6 +24,7 @@ var (
 	Pods        = Resource{"Pods", "Workloads", "pods", "pod", "/api/v1", true}
 	Deployments = Resource{"Deployments", "Workloads", "deployments", "deployment", "/apis/apps/v1", true}
 	Secrets     = Resource{"Secrets", "Config", "secrets", "secret", "/api/v1", true}
+	CronJobs    = Resource{"CronJobs", "Workloads", "cronjobs", "cronjob", "/apis/batch/v1", true}
 	Services    = Resource{"Services", "Network", "services", "service", "/api/v1", true}
 	Events      = Resource{"Events", "Cluster", "events", "event", "/api/v1", true}
 	// Helm releases are not a Kubernetes resource. Helm keeps them in Secrets.
@@ -37,7 +38,7 @@ var Resources = []Resource{
 	{"StatefulSets", "Workloads", "statefulsets", "statefulset", "/apis/apps/v1", true},
 	{"DaemonSets", "Workloads", "daemonsets", "daemonset", "/apis/apps/v1", true},
 	{"Jobs", "Workloads", "jobs", "job", "/apis/batch/v1", true},
-	{"CronJobs", "Workloads", "cronjobs", "cronjob", "/apis/batch/v1", true},
+	CronJobs,
 	Helm,
 	Changes,
 	Services,
@@ -88,6 +89,10 @@ func (c *Cluster) List(ctx context.Context, r Resource, namespace string) (Table
 	case Services.Name:
 		if r.Path == Services.Path { // Knative has "services" too
 			return c.services(ctx, namespace)
+		}
+	case CronJobs.Name:
+		if r.Path == CronJobs.Path {
+			return c.cronJobs(ctx, namespace)
 		}
 	case "deployments", "statefulsets", "daemonsets":
 		if r.Path == Deployments.Path {

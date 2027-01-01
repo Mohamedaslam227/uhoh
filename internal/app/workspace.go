@@ -77,6 +77,8 @@ type desk struct {
 	changesAt  time.Time
 	unanswered []string // Services with pods, but none of them ready
 	stuck      []string // Deployments with a new version that doesn't start
+	crons      []string // CronJobs that failed or are late, with which of the two
+	cronsAt    time.Time
 
 	detail    *detail // the open item, or nil
 	detailSeq int     // grows with each tab, so late answers are ignored
@@ -123,8 +125,8 @@ type (
 		changes      []kubernetes.Row
 		changesKnown bool
 
-		unanswered, stuck            []string
-		servicesKnown, rolloutsKnown bool
+		unanswered, stuck, crons                 []string
+		servicesKnown, rolloutsKnown, cronsAsked bool
 	}
 	usageTick    struct{ session, seq int }
 	detailLoaded struct {
@@ -251,7 +253,9 @@ func (m Model) loadUsage() tea.Cmd {
 	// Reading the changes is more work for the cluster, so we do it less often.
 	wantChanges := m.desk.place == overviewPlace && time.Since(m.desk.changesAt) > changesRefresh
 	onOverview := m.desk.place == overviewPlace
-	brokenOnes := func(r kubernetes.Resource) (names []string, known bool) {
+	// A cluster can have thousands of old Jobs, so this is also less often.
+	wantCrons := onOverview && time.Since(m.desk.cronsAt) > changesRefresh
+	brokenOnes := func(r kubernetes.Resource, reason string) (names []string, known bool) {
 		if !onOverview {
 			return nil, false
 		}
@@ -260,16 +264,28 @@ func (m Model) loadUsage() tea.Cmd {
 			return nil, false // the overview is still useful without them
 		}
 		for _, row := range table.Rows {
-			if rowHealth(table.Columns, row) == broken {
-				names = append(names, row.Namespace+"/"+row.Name)
+			if rowHealth(table.Columns, row) != broken {
+				continue
 			}
+			name := row.Namespace + "/" + row.Name
+			at := slices.IndexFunc(table.Columns, func(c kubernetes.Column) bool { return c.Name == reason })
+			if at >= 0 && at < len(row.Cells) {
+				name += " (" + row.Cells[at] + ")"
+			}
+			names = append(names, name)
 		}
 		return names, true
 	}
 	return func() tea.Msg {
 		var wait sync.WaitGroup
-		wait.Go(func() { msg.unanswered, msg.servicesKnown = brokenOnes(kubernetes.Services) })
-		wait.Go(func() { msg.stuck, msg.rolloutsKnown = brokenOnes(kubernetes.Deployments) })
+		wait.Go(func() { msg.unanswered, msg.servicesKnown = brokenOnes(kubernetes.Services, "") })
+		wait.Go(func() { msg.stuck, msg.rolloutsKnown = brokenOnes(kubernetes.Deployments, "") })
+		wait.Go(func() {
+			if wantCrons {
+				msg.cronsAsked = true
+				msg.crons, _ = brokenOnes(kubernetes.CronJobs, kubernetes.LastRunColumn)
+			}
+		})
 		wait.Go(func() { msg.usage, msg.err = source.Usage(ctx) })
 		wait.Go(func() { msg.warnings, msg.warnErr = source.Warnings(ctx, namespace) })
 		wait.Go(func() {
@@ -309,6 +325,9 @@ func (m *Model) showUsage(msg usageLoaded) tea.Cmd {
 	}
 	if msg.rolloutsKnown {
 		d.stuck = msg.stuck
+	}
+	if msg.cronsAsked {
+		d.crons, d.cronsAt = msg.crons, time.Now()
 	}
 	if msg.err == nil {
 		podUse := make(map[string][]kubernetes.Amount, len(msg.usage.Pods)) // pods that are gone are not copied
@@ -464,6 +483,15 @@ func rowHealth(columns []kubernetes.Column, r kubernetes.Row) health {
 			}
 		case strings.ToLower(kubernetes.RolloutColumn):
 			if value != "done" && value != "-" && value != "?" {
+				return changing
+			}
+		case strings.ToLower(kubernetes.LastRunColumn):
+			switch {
+			case strings.HasPrefix(value, kubernetes.FailedRun), strings.HasPrefix(value, kubernetes.LateRun):
+				return broken
+			case value == kubernetes.NoSuccess:
+				return warning
+			case value == "running":
 				return changing
 			}
 		case strings.ToLower(kubernetes.PodsReadyColumn):

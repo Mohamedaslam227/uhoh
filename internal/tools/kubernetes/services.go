@@ -163,3 +163,17 @@ func withColumn(t Table, at int, name string, value func(Row) string, urgency fu
 	}
 	return added
 }
+
+// withProblem adds what is wrong in full. That is too long for the list, so you see it
+// in the details.
+func withProblem(t Table, problem func(Row) string) Table {
+	last := len(t.Columns)
+	added := Table{Columns: append(slices.Clone(t.Columns), Column{Name: "Problem", Wide: true})}
+	for _, row := range t.Rows {
+		if len(row.Cells) == last {
+			row.Cells = append(slices.Clone(row.Cells), problem(row))
+		}
+		added.Rows = append(added.Rows, row)
+	}
+	return added
+}

@@ -42,6 +42,23 @@ func (c *Cluster) List(ctx context.Context, r kubernetes.Resource, namespace str
 			add(e.Namespace, e.Object, e.Last, c.age(e.Last), "Warning", e.Reason, e.Object, fmt.Sprint(e.Count), e.Message)
 		}
 		return t, err
+	case kubernetes.CronJobs.Name:
+		columns("Name", "Schedule", "Age")
+		runs := map[string]kubernetes.Runs{}
+		for _, j := range []struct {
+			namespace, name, schedule string
+			runs                      kubernetes.Runs
+		}{
+			{"shop", "daily-report", "0 6 * * *", kubernetes.Runs{State: "fine"}},
+			{"shop", "orders-backup", "0 3 * * *", kubernetes.Runs{State: kubernetes.FailedRun, Problem: "Job has reached the specified backoff limit, last success 2d ago"}},
+			{"payments", "close-the-books", "0 * * * *", kubernetes.Runs{State: kubernetes.LateRun + " 3h", Problem: "It had to start 3h ago, last success 4h ago"}},
+			{"accounts", "newsletter", "0 9 * * 1", kubernetes.Runs{State: "paused"}},
+		} {
+			created := c.started.Add(-1500 * time.Hour)
+			add(j.namespace, j.name, created, j.name, j.schedule, c.age(created))
+			runs[j.namespace+"/"+j.name] = j.runs
+		}
+		return kubernetes.WithRuns(t, runs), nil
 	default:
 		columns("Name", "Age")
 		return t, nil

@@ -191,7 +191,7 @@ func (m Model) drawTable(width, height int) []string {
 			switch columns[j] {
 			case "NAME", "LAST SEEN", "WHAT", "OBJECT":
 				style = t.text
-			case "STATUS", "READY", "PODS READY", "ROLLOUT", "TYPE", "PORT", "REASON", "ADVICE", "WHAT CAN GO WRONG", "WHAT IT MAY DO":
+			case "STATUS", "READY", "PODS READY", "ROLLOUT", "LAST RUN", "TYPE", "PORT", "REASON", "ADVICE", "WHAT CAN GO WRONG", "WHAT IT MAY DO":
 				style = m.stateStyle(r.health)
 				if (columns[j] == "TYPE" || columns[j] == "PORT") && r.kind != classify.App {
 					style = t.kind[r.kind]
@@ -253,6 +253,9 @@ func (m Model) drawOverview(width, height int) []string {
 	}
 	if len(d.stuck) > 0 {
 		lines = append(lines, m.brokenSummary("Rollouts", "stuck", m.stuckNames()))
+	}
+	if len(d.crons) > 0 {
+		lines = append(lines, m.brokenSummary("CronJobs", "not fine", d.crons))
 	}
 	lines = append(lines, "")
 

@@ -31,7 +31,7 @@ func (s *session) Tabs() []string {
 	if s.kind == "postgres" {
 		return []string{"Overview", "Tables", "Unused indexes", "Replicas"}
 	}
-	return []string{"Overview", "Tables"}
+	return []string{"Overview", "Tables", "Biggest keys"}
 }
 func (s *session) Close() {}
 
@@ -49,6 +49,10 @@ func (s *session) Load(_ context.Context, r tool.Request) (tool.Page, error) {
 	switch {
 	case r.Query != "":
 		return tool.Page{}, errors.New("this is the demo, so queries don't work")
+	case r.Tab == "Biggest keys" && len(r.Path) > 0:
+		return tool.Page{Text: "the demo has no values", Note: "string, 5 bytes", Command: "GET " + r.Path[0]}, nil
+	case r.Tab == "Biggest keys":
+		return biggestKeys, nil
 	case len(r.Path) > 0:
 		return rowsOf(r), nil
 	case r.Tab == "Unused indexes":
@@ -126,6 +130,18 @@ var replicas = tool.Page{
 		Rows: []tool.Row{
 			{Cells: []string{"copy-2", "192.0.2.12", "streaming", "no", fmt.Sprint(40 << 20), fmt.Sprint(310 << 20), "184"}, Warning: true},
 			{Cells: []string{"copy-1", "192.0.2.11", "streaming", "yes", "0", "0", tool.Null}},
+		},
+	},
+}
+
+var biggestKeys = tool.Page{
+	CanOpen: true, Command: "MEMORY USAGE search:index", Note: "18204 keys, 212.4 MB, the biggest 200 are shown, r measures again",
+	Grid: tool.Grid{
+		Columns: []tool.Column{{Name: "KEY"}, {Name: "TYPE"}, {Name: "MEMORY", Kind: tool.Bytes}, {Name: "% OF ALL", Kind: tool.Number}, {Name: "EXPIRES IN", Kind: tool.Seconds}},
+		Rows: []tool.Row{
+			{Key: "search:index", Cells: []string{"search:index", "hash", fmt.Sprint(96 << 20), "45.2", tool.Null}},
+			{Key: "session:archive", Cells: []string{"session:archive", "zset", fmt.Sprint(41 << 20), "19.3", tool.Null}},
+			{Key: "cart:1042", Cells: []string{"cart:1042", "string", fmt.Sprint(3 << 20), "1.4", "5400"}},
 		},
 	},
 }

@@ -69,6 +69,9 @@ func New(now time.Time) *Cluster {
 			}
 			kind := map[string]string{"deployments": "Deployment", "statefulsets": "StatefulSet", "daemonsets": "DaemonSet"}[w.resource]
 			p.Owner, p.Risks = kind+"/"+w.name, w.risks
+			if w.resource == "deployments" {
+				p.Version = w.name + "-7c9fd"
+			}
 			if w.risks.Has(kubernetes.NoMemoryLimit) {
 				p.Limits.Memory = 0
 			}
@@ -77,6 +80,9 @@ func New(now time.Time) *Cluster {
 			}
 			if n == 0 && w.state != "" {
 				p.State, p.Ready, p.Restarts = w.state, "0/1", w.restarts
+				if w.restarts == 0 {
+					p.NotReadySince = p.Created.Add(20 * time.Second)
+				}
 			}
 			c.pods = append(c.pods, p)
 		}
@@ -203,8 +209,8 @@ func (c *Cluster) DeploymentHistory(_ context.Context, namespace, name string) (
 	image, _, _ := strings.Cut(w.image, ":")
 	return []kubernetes.Revision{
 		{Number: 3, When: c.started.Add(-3 * time.Hour), What: w.image, Current: true},
-		{Number: 2, When: c.started.Add(-50 * time.Hour), What: image + ":1.0.1"},
-		{Number: 1, When: c.started.Add(-400 * time.Hour), What: image + ":1.0.0"},
+		{Number: 2, When: c.started.Add(-50 * time.Hour), What: image + ":0.6.1"},
+		{Number: 1, When: c.started.Add(-400 * time.Hour), What: image + ":0.6.0"},
 	}, nil
 }
 

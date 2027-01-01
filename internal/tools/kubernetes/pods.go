@@ -30,8 +30,10 @@ type Pod struct {
 
 	Port string // of a database, such as "5432", or "6379?" if we only guess it
 
-	Owner string // what made it, such as "Deployment/checkout", or "" if it was made by hand
-	Risks Risk   // settings that can cause trouble later
+	Owner         string    // what made it, such as "Deployment/checkout", or "" if it was made by hand
+	Version       string    // the ReplicaSet of its Deployment, which has one for each version
+	NotReadySince time.Time // or zero if it is ready, or if we can't tell
+	Risks         Risk      // settings that can cause trouble later
 
 	Containers string // their names, the one to show first in front, with spaces between
 }

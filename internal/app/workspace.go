@@ -76,6 +76,7 @@ type desk struct {
 	warnErr    error
 	changes    []kubernetes.Row // the newest ones, for the overview
 	changesAt  time.Time
+	versions   versions
 	unanswered []string // Services with pods, but none of them ready
 	stuck      []string // Deployments with a new version that doesn't start
 	crons      []string // CronJobs that failed or are late, with which of the two
@@ -124,6 +125,7 @@ type (
 		warnings     []kubernetes.Event
 		warnErr      error
 		changes      []kubernetes.Row
+		versions     versions
 		changesKnown bool
 
 		unanswered, stuck, crons                 []string
@@ -300,7 +302,7 @@ func (m Model) loadUsage() tea.Cmd {
 			if err != nil {
 				return // the overview is still useful without them
 			}
-			msg.changesKnown = true
+			msg.changesKnown, msg.versions = true, versionsIn(table.Rows)
 			for _, r := range table.Rows {
 				if len(r.Cells) >= 4 && len(msg.changes) < 5 {
 					msg.changes = append(msg.changes, r)
@@ -325,7 +327,7 @@ func (m *Model) showUsage(msg usageLoaded) tea.Cmd {
 		d.nodes = msg.usage.Nodes
 	}
 	if msg.changesKnown {
-		d.changes, d.changesAt = msg.changes, time.Now()
+		d.changes, d.changesAt, d.versions = msg.changes, time.Now(), msg.versions
 	}
 	if msg.servicesKnown {
 		d.unanswered = msg.unanswered

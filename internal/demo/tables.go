@@ -108,7 +108,12 @@ func (c *Cluster) List(ctx context.Context, r kubernetes.Resource, namespace str
 			}
 		case kubernetes.Changes.Name:
 			if w.resource == "deployments" {
-				add(w.namespace, "deployment/"+w.name, created, old+" ago", "new version", "deployment/"+w.name, w.image)
+				image, version, _ := strings.Cut(w.image[strings.LastIndex(w.image, "/")+1:], ":")
+				before := len(t.Rows)
+				add(w.namespace, w.name, created, old+" ago", "new version", w.name, fmt.Sprintf("%s:0.6.1 → %s:%s", image, image, version))
+				if len(t.Rows) > before {
+					t.Rows[before].Labels = map[string]string{kubernetes.VersionLabel: w.name + "-7c9fd"}
+				}
 			}
 		}
 	}

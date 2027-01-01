@@ -85,7 +85,7 @@ func (m *Model) namespaceChoices() []choice {
 	use := func(name string) func(*Model) tea.Cmd {
 		return func(m *Model) tea.Cmd {
 			m.desk.namespace = name
-			m.desk.changes, m.desk.changesAt = nil, time.Time{} // of the other namespace
+			m.desk.changes, m.desk.changesAt, m.desk.versions = nil, time.Time{}, versions{} // of the other namespace
 			m.desk.unanswered, m.desk.stuck, m.desk.crons, m.desk.cronsAt = nil, nil, nil, time.Time{}
 			return m.goTo(m.desk.place)
 		}

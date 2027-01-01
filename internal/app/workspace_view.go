@@ -274,13 +274,19 @@ func (m Model) drawOverview(width, height int) []string {
 		nameWidth = max(nameWidth, ansi.StringWidth(r.row.Namespace+"/"+r.row.Name))
 	}
 	nameWidth = min(nameWidth, max(10, width-4-34))
+	reasons, reasonWidth := make([]string, len(shown)), 0
 	for i, r := range shown {
-		p := kubernetes.Pod{State: r.row.Cells[2], Ready: r.row.Cells[1]}
-		fmt.Sscan(r.row.Cells[3], &p.Restarts)
+		p, _ := m.podAt(r.row)
+		reasons[i] = describe(p)
+		reasonWidth = max(reasonWidth, ansi.StringWidth(reasons[i]))
+	}
+	for i, r := range shown {
+		p, _ := m.podAt(r.row)
 		lines = append(lines, m.row(width, d.list.top+i == d.list.cursor && !d.onSidebar, []cell{
 			{m.blockStyle(p), block(p) + " "},
 			{t.text, fit(r.row.Namespace+"/"+r.row.Name, nameWidth) + "   "},
-			{t.health[r.health], describe(p)},
+			{t.health[r.health], fit(reasons[i], reasonWidth) + "   "},
+			{t.muted, usefulPart(m.sinceWords(p), width-10-nameWidth-reasonWidth)},
 		}))
 	}
 
@@ -641,6 +647,7 @@ func (m Model) facts(width int) []string {
 		}
 		field("Image", p.Image)
 		field("Node", p.Node)
+		field("Last change", m.changeFact(p))
 		field("Check-up", strings.Join(m.podRisks(p), ", "))
 		if counts(p) {
 			field("Security", strings.Join(securityWords(p.Risks), ", "))

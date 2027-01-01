@@ -81,6 +81,8 @@ such as `uhoh | grep checkout`, it prints the pods as text.
 - **Connected:** which Services and Ingresses reach a pod, and which ConfigMaps, Secrets and volumes
   it needs. Missing ones stand out.
 - **Changes:** one list of what changed and when, from Deployments and Helm.
+- **The last change before a problem:** such as "started 4m after: shop:1 → shop:2". It never claims
+  that the change is the cause.
 - **Right-sizing:** what pods use, compared with what they ask for.
 - **Check-up:** settings that can cause trouble later: no memory limit, no health check, only one
   copy, or an image without a fixed version.

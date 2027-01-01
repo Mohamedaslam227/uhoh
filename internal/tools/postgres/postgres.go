@@ -112,7 +112,7 @@ func (s *Session) Title() string { return s.title }
 func (s *Session) Login() tool.Login { return s.login }
 
 func (s *Session) Tabs() []string {
-	return []string{"Overview", "Tables", "Databases", "Slow queries", "Connections"}
+	return []string{"Overview", "Tables", "Databases", "Slow queries", "Connections", "Unused indexes"}
 }
 
 func (s *Session) Close() {

@@ -120,7 +120,7 @@ one.
 
 | | You see |
 |---|---|
-| **Postgres** | tables with their rows and structure, databases, slow queries, connections, and your own queries with `e` |
+| **Postgres** | tables with their rows and structure, databases, slow queries, connections, unused indexes, and your own queries with `e` |
 | **Redis and Valkey** | streams and their groups, keys in folders, databases, the slow log and clients |
 
 It only reads. Slow queries need the `pg_stat_statements` extension in Postgres.

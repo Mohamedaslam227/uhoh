@@ -27,8 +27,13 @@ type session struct {
 
 func (s *session) Title() string     { return "demo " + s.kind }
 func (s *session) Login() tool.Login { return s.login }
-func (s *session) Tabs() []string    { return []string{"Overview", "Tables"} }
-func (s *session) Close()            {}
+func (s *session) Tabs() []string {
+	if s.kind == "postgres" {
+		return []string{"Overview", "Tables", "Unused indexes"}
+	}
+	return []string{"Overview", "Tables"}
+}
+func (s *session) Close() {}
 
 var tables = []struct {
 	name       string
@@ -46,6 +51,8 @@ func (s *session) Load(_ context.Context, r tool.Request) (tool.Page, error) {
 		return tool.Page{}, errors.New("this is the demo, so queries don't work")
 	case len(r.Path) > 0:
 		return rowsOf(r), nil
+	case r.Tab == "Unused indexes":
+		return unusedIndexes, nil
 	case r.Tab == "Tables":
 		p := tool.Page{CanOpen: true, Grid: tool.Grid{Columns: []tool.Column{{Name: "TABLE"}, {Name: "ROWS", Kind: tool.Count}, {Name: "SIZE", Kind: tool.Bytes}}}}
 		for _, t := range tables {
@@ -83,4 +90,17 @@ func rowsOf(r tool.Request) tool.Page {
 		p.Grid.Rows = append(p.Grid.Rows, tool.Row{Cells: []string{fmt.Sprint(i + 1), fmt.Sprintf("%s %d", strings.TrimSuffix(r.Path[0], "s"), i+1), note, "2026-01-15 09:30:00"}})
 	}
 	return p
+}
+
+var unusedIndexes = tool.Page{
+	Command: "select * from pg_stat_user_indexes where idx_scan = 0;",
+	Note:    "62 MB in 3 indexes, not used since 2026-03-02",
+	Grid: tool.Grid{
+		Columns: []tool.Column{{Name: "INDEX"}, {Name: "TABLE"}, {Name: "SIZE", Kind: tool.Bytes}, {Name: "WRITES TO TABLE", Kind: tool.Count}, {Name: "NOTE"}, {Name: "DEFINITION"}},
+		Rows: []tool.Row{
+			{Cells: []string{"payments_note_idx", "public.payments", fmt.Sprint(41 << 20), "180977", "", "CREATE INDEX payments_note_idx ON public.payments USING btree (note)"}},
+			{Cells: []string{"orders_created_idx", "public.orders", fmt.Sprint(19 << 20), "552609", "", "CREATE INDEX orders_created_idx ON public.orders USING btree (created)"}},
+			{Cells: []string{"customers_city_idx", "public.customers", fmt.Sprint(2 << 20), "21002", "building it failed, or is not done", "CREATE INDEX customers_city_idx ON public.customers USING btree (city)"}},
+		},
+	},
 }

@@ -35,6 +35,8 @@ func (s *Session) Load(ctx context.Context, r tool.Request) (tool.Page, error) {
 		page, err = s.databases(ctx)
 	case r.Tab == "Slow queries":
 		page, err = s.slowQueries(ctx)
+	case r.Tab == "Unused indexes":
+		page, err = s.unusedIndexes(ctx)
 	case r.Tab == "Connections":
 		page, err = s.connections(ctx)
 	default:

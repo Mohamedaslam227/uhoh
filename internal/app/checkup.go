@@ -11,9 +11,17 @@ import (
 
 var checkupColumns = []string{"NAME", "KIND", "PODS", "WHAT CAN GO WRONG"}
 
-// checkupRows are the workloads with risky settings, the most risks first. Pods of
-// one Deployment have the same settings, so they share a row.
+// checkupRows are the workloads with settings that can cause trouble, the most first.
 func (m Model) checkupRows() []deskRow {
+	return m.riskRows(func(r kubernetes.Risk, kind string, pods int) ([]string, health, int) {
+		words := riskWords(r, kind, pods)
+		return words, warning, len(words)
+	})
+}
+
+// riskRows makes one row for each workload that judge has words for, the highest
+// weight first. Pods of one Deployment have the same settings, so they share a row.
+func (m Model) riskRows(judge func(r kubernetes.Risk, kind string, pods int) (words []string, h health, weight int)) []deskRow {
 	type workload struct {
 		pod   kubernetes.Pod // the one that Enter opens
 		pods  int
@@ -42,23 +50,23 @@ func (m Model) checkupRows() []deskRow {
 	}
 
 	type item struct {
-		row   deskRow
-		risks int
+		row    deskRow
+		weight int
 	}
 	var items []item
 	for _, w := range found {
 		kind, name, _ := strings.Cut(workloadOf(w.pod), "/")
-		words := riskWords(w.risks, kind, w.pods)
+		words, h, weight := judge(w.risks, kind, w.pods)
 		if len(words) == 0 {
 			continue
 		}
 		row := m.podRow(w.pod)
-		row.health = warning
+		row.health = h
 		row.row.Cells = []string{name, kind, fmt.Sprint(w.pods), strings.Join(words, ", ")}
-		items = append(items, item{row, len(words)})
+		items = append(items, item{row, weight})
 	}
 	slices.SortStableFunc(items, func(a, b item) int {
-		return cmp.Or(cmp.Compare(b.risks, a.risks), cmp.Compare(a.row.row.Namespace, b.row.row.Namespace),
+		return cmp.Or(cmp.Compare(b.weight, a.weight), cmp.Compare(a.row.row.Namespace, b.row.row.Namespace),
 			cmp.Compare(a.row.row.Cells[0], b.row.row.Cells[0]))
 	})
 	rows := make([]deskRow, len(items))

@@ -25,7 +25,7 @@ func TestRisksOf(t *testing.T) {
 		"limit for whole pod": {corev1.Pod{Spec: corev1.PodSpec{Resources: &limits, Containers: []corev1.Container{bare}}}, NoHealthCheck | LatestImage},
 		"job":                 {corev1.Pod{ObjectMeta: job, Spec: corev1.PodSpec{Containers: []corev1.Container{bare}}}, NoMemoryLimit | LatestImage},
 	} {
-		if got := risksOf(&tt.pod); got != tt.want {
+		if got := risksOf(&tt.pod) &^ MayBeRoot; got != tt.want {
 			t.Errorf("%s: got %b, want %b", name, got, tt.want)
 		}
 	}

@@ -224,7 +224,7 @@ func (m Model) drawTable(width, height int) []string {
 			switch columns[j] {
 			case "NAME", "LAST SEEN", "WHAT", "OBJECT":
 				style = t.text
-			case "STATUS", "READY", "TYPE", "PORT", "REASON", "ADVICE", "WHAT CAN GO WRONG":
+			case "STATUS", "READY", "TYPE", "PORT", "REASON", "ADVICE", "WHAT CAN GO WRONG", "WHAT IT MAY DO":
 				style = m.stateStyle(r.health)
 				if (columns[j] == "TYPE" || columns[j] == "PORT") && r.kind != classify.App {
 					style = t.kind[r.kind]
@@ -601,6 +601,9 @@ func (m Model) facts(width int) []string {
 		field("Image", p.Image)
 		field("Node", p.Node)
 		field("Check-up", strings.Join(m.podRisks(p), ", "))
+		if counts(p) {
+			field("Security", strings.Join(securityWords(p.Risks), ", "))
+		}
 		return lines
 	}
 

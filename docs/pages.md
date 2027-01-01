@@ -6,9 +6,9 @@ remembers. A key or new data changes the `Model`, and then the screen is drawn a
 
 ## A page about pods
 
-The sidebar pages "Databases", "Right-sizing" and "Check-up" are pod views: tables with one row
-for each pod, or for each group of pods. To add one, write a function that makes the rows, and add it to `podViews` in
-[views.go](../internal/app/views.go):
+The sidebar pages "Databases", "Right-sizing", "Check-up" and "Security" are pod views: tables
+with one row for each pod, or for each group of pods. To add one, write a function that makes the
+rows, and add it to `podViews` in [views.go](../internal/app/views.go):
 
 ```go
 {title: "Restarting", columns: podColumns, rows: Model.restartingRows, command: "kubectl get pods", podTable: true},
@@ -47,7 +47,7 @@ whole screen, so they work in every layout.
 | `app.go` | the `Model`, start and messages |
 | `keys.go` | keys that work everywhere |
 | `workspace*.go`, `map.go` | the layouts |
-| `views.go`, `sizing.go`, `checkup.go` | pod views |
+| `views.go`, `sizing.go`, `checkup.go`, `security.go` | pod views |
 | `logs*.go` | logs |
 | `data*.go` | the pages of a tool |
 | `change.go` | actions, the preview and `y` |

@@ -33,8 +33,8 @@ func TestListPods(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := map[string]Pod{
-		"checkout":  {Namespace: "shop", Name: "checkout", State: "Running", Ready: "0/1", Restarts: 3, Kind: classify.App, Image: "shop/checkout:1", Risks: NoMemoryLimit | NoHealthCheck},
-		"orders-db": {Namespace: "shop", Name: "orders-db", State: "Running", Ready: "0/1", Kind: "postgres", Image: "postgres:16", Port: "5432?", Risks: NoMemoryLimit | NoHealthCheck},
+		"checkout":  {Namespace: "shop", Name: "checkout", State: "Running", Ready: "0/1", Restarts: 3, Kind: classify.App, Image: "shop/checkout:1", Risks: NoMemoryLimit | NoHealthCheck | MayBeRoot},
+		"orders-db": {Namespace: "shop", Name: "orders-db", State: "Running", Ready: "0/1", Kind: "postgres", Image: "postgres:16", Port: "5432?", Risks: NoMemoryLimit | NoHealthCheck | MayBeRoot},
 	}
 	if len(pods) != len(want) {
 		t.Fatalf("got %d pods, want %d: %+v", len(pods), len(want), pods)

@@ -15,13 +15,25 @@ const (
 	NoMemoryLimit Risk = 1 << iota
 	NoHealthCheck
 	LatestImage
+
+	// About security, the least dangerous first, so a bigger number is worse.
+	MayBeRoot     // nothing forbids it, so the image decides
+	Root          // the settings ask for it
+	HostNetwork   // it uses the network of the node
+	HostFiles     // it opens a folder of the node
+	HostProcesses // it sees the processes of the node
+	ExtraRights   // Linux rights that are close to full control
+	Privileged    // full control of the node
 )
+
+// Security keeps only the risks about security.
+func (r Risk) Security() Risk { return r &^ (MayBeRoot - 1) }
 
 func (r Risk) Has(one Risk) bool { return r&one != 0 }
 
 // risksOf looks only at the settings, so it also works for a pod that runs well.
 func risksOf(pod *corev1.Pod) Risk {
-	var found Risk
+	found := securityOf(pod)
 	wholePod := pod.Spec.Resources != nil && !pod.Spec.Resources.Limits.Memory().IsZero()
 	ownerKind, _, _ := strings.Cut(workloadOf(pod), "/")
 	for _, c := range pod.Spec.Containers {

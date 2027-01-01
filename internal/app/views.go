@@ -24,6 +24,7 @@ func podViews() []podView {
 		{title: "Databases", columns: append(slices.Clone(podColumns), "PORT"), rows: Model.databaseRows, command: "kubectl get pods", podTable: true},
 		{title: "Right-sizing", columns: sizingColumns, rows: Model.sizingRows, command: "kubectl top pods"},
 		{title: "Check-up", columns: checkupColumns, rows: Model.checkupRows, command: "kubectl get pods", empty: "No risky settings found"},
+		{title: "Security", columns: securityColumns, rows: Model.securityRows, command: "kubectl get pods", empty: "No dangerous settings found"},
 	}
 }
 

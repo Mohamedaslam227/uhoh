@@ -153,5 +153,5 @@ func (v *logView) grepCommand() string {
 	if v.problems {
 		return " | grep -iE 'warn|error|fatal|panic'"
 	}
-	return " | grep -iF -C 10 -- '" + strings.ReplaceAll(v.query, "'", `'\''`) + "'"
+	return " | grep " + v.grepFlags() + " -C 10 -- '" + strings.ReplaceAll(v.query, "'", `'\''`) + "'"
 }

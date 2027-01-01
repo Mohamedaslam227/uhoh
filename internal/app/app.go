@@ -261,6 +261,11 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case dataFound, dataConnected, dataLoaded, dataTick:
 		return m, m.updateData(msg)
 	case tea.PasteMsg:
+		if v := m.logs; v != nil && v.typing {
+			text := textInput{v.query}
+			text.paste(msg.Content)
+			return m, v.setQuery(text.text)
+		}
 		m.handlePaste(msg.Content)
 	case then, previewed, applied:
 		return m, m.updateChange(msg)

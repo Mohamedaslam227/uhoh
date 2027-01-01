@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"maps"
 	"slices"
-	"strings"
 	"sync"
 	"time"
 
@@ -52,7 +51,10 @@ type logView struct {
 
 	typing    bool
 	query     string
-	findSeq   int // grows with each new find text
+	regex     bool // the query is a regular expression
+	find      finder
+	findErr   error // the expression is wrong, or not finished yet
+	findSeq   int   // grows with each new find text
 	searching bool
 	searched  int   // lines before this one are done
 	matches   []int // line numbers, oldest first
@@ -210,7 +212,7 @@ func (m *Model) startStream(container int) tea.Cmd {
 	v := &logView{
 		seq: m.logSeq, namespace: old.namespace, pod: old.pod, app: old.app, previous: old.previous,
 		containers: old.containers, container: container, match: -1, opened: time.Now(),
-		raw: old.raw, wrap: old.wrap, logStream: logStream{cancel: func() {}},
+		raw: old.raw, wrap: old.wrap, regex: old.regex, logStream: logStream{cancel: func() {}},
 	}
 	m.logs = v
 	stream, err := m.stream(tails[0])
@@ -323,19 +325,25 @@ func sameDay(a, b time.Time) bool {
 
 // search looks through the lines that were not searched yet, one step at a time.
 func (v *logView) search() tea.Cmd {
-	if !v.isFiltering() || v.searching || v.store == nil {
+	if !v.isFiltering() || v.searching || v.store == nil || v.findErr != nil {
 		return nil
 	}
 	if v.searched >= v.next && !v.jump {
 		return nil
 	}
 	v.searching = true
-	store, text, from, problems, only := v.store, logstore.Fold(v.query), v.searched, v.problems, v.only
+	store, find, text, from, problems, only := v.store, v.find, logstore.Fold(v.query), v.searched, v.problems, v.only
 	msg := logFound{seq: v.seq, findSeq: v.findSeq}
 	return func() tea.Msg {
-		if only != nil {
+		// An expression can be slow, so it must not hold the store for long.
+		if only != nil || find.re != nil {
 			msg.next, msg.err = readSteps(store, from, func(number int, line logstore.Line) {
-				if kindOf(line.Text) == *only && strings.Contains(logstore.Fold(line.Text), text) {
+				if problems {
+					if _, body := splitPod(line.Text); logline.LevelOf(body) < logline.Warn {
+						return
+					}
+				}
+				if find.inLine(line.Text) && (only == nil || kindOf(line.Text) == *only) {
 					msg.matches = append(msg.matches, number)
 				}
 			})
@@ -347,7 +355,7 @@ func (v *logView) search() tea.Cmd {
 		}
 		msg.matches, msg.next, msg.err = store.Match(from, findStep, func(body []byte) bool {
 			_, line := splitPod(string(body))
-			return logline.LevelOf(line) >= logline.Warn && strings.Contains(logstore.Fold(line), text)
+			return logline.LevelOf(line) >= logline.Warn && find.in(line)
 		})
 		return msg
 	}
@@ -363,6 +371,7 @@ func (v *logView) isFiltering() bool { return v.query != "" || v.problems || v.o
 
 func (v *logView) restartSearch() tea.Cmd {
 	v.findSeq++
+	v.find, v.findErr = newFinder(v.query, v.regex)
 	v.searching, v.searched, v.matches, v.match, v.jump = false, 0, nil, -1, false
 	return v.search()
 }
@@ -387,17 +396,17 @@ func (m *Model) jumpToMatch(i int) {
 
 	// On a long line, also move sideways until the match is visible.
 	lines, err := v.store.Lines(v.match, 1)
-	if err != nil || len(lines) == 0 || v.wrap || v.query == "" {
+	if err != nil || len(lines) == 0 || v.wrap {
 		return
 	}
 	text := ansi.Strip(m.logText(lines[0], false))
-	at := strings.Index(logstore.Fold(text), logstore.Fold(v.query))
-	if at < 0 {
+	places := v.find.places(text)
+	if len(places) == 0 {
 		return
 	}
-	column, room := ansi.StringWidth(text[:at]), m.logTextWidth()
-	if column < v.left || column+ansi.StringWidth(v.query) > v.left+room {
-		v.left = max(0, column-room/3)
+	start, end, room := ansi.StringWidth(text[:places[0][0]]), ansi.StringWidth(text[:places[0][1]]), m.logTextWidth()
+	if start < v.left || end > v.left+room {
+		v.left = max(0, start-room/3)
 	}
 }
 
@@ -447,6 +456,12 @@ func (m *Model) handleLogKey(msg tea.KeyPressMsg) tea.Cmd {
 	}
 	if v.typing {
 		switch {
+		case key == "ctrl+r":
+			v.regex = !v.regex
+			return v.setQuery(v.query)
+		case key == "enter" && v.findErr != nil:
+			m.notice = "this regex does not work yet: " + v.findErr.Error()
+			return nil
 		case key == "enter":
 			v.typing = false
 			if v.query == "" {

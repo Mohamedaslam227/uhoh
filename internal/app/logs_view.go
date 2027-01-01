@@ -91,10 +91,17 @@ func (m Model) logInfo() string {
 	}
 	if (v.typing || v.query != "") && !v.alike.open {
 		text := "/" + v.query
+		if v.regex {
+			text = "regex " + text
+		}
 		if v.typing {
 			text += "▏"
 		}
-		parts = append(parts, t.key.Render(text)+" "+t.muted.Render(v.matchCount()))
+		count := t.muted.Render(v.matchCount())
+		if v.findErr != nil {
+			count = t.health[warning].Render("! " + v.findErr.Error())
+		}
+		parts = append(parts, t.key.Render(text)+" "+count)
 	}
 	if v.store == nil {
 		return "  " + strings.Join(parts, "   ")
@@ -146,6 +153,8 @@ func (v *logView) matchCount() string {
 	}
 	if !v.isFiltering() {
 		words = ""
+	} else if v.searching && v.searched == 0 {
+		words = "searching…" // 0 would be a guess
 	} else if v.next-v.searched > findStep {
 		words += ", searching…"
 	}
@@ -240,17 +249,20 @@ func (m Model) logText(line logstore.Line, quiet bool) string {
 		}
 		start = t.names[uint(sum)%uint(len(t.names))].Render(fit(pod, podWidth)) + "  "
 	}
+	find := v.find
+	if !find.in(text) {
+		find = finder{} // ^ could still fit a part of the line
+	}
 	if v.raw {
 		if quiet {
 			return start + t.muted.Render(text)
 		}
-		return start + m.colourLog(text, t.text)
+		return start + m.colourLog(text, t.text, find)
 	}
 
 	parsed := logline.Parse(text)
-	if folded := logstore.Fold(v.query); folded != "" && !strings.Contains(logstore.Fold(parsed.Message+" "+parsed.Rest), folded) &&
-		strings.Contains(logstore.Fold(text), folded) {
-		return start + m.colourLog(text, t.text) // what you look for is in a part we would hide
+	if !find.isEmpty() && !find.in(parsed.Message) && !find.in(parsed.Rest) && find.in(text) {
+		return start + m.colourLog(text, t.text, find) // what you look for is in a part we would hide
 	}
 	style := m.levelStyle(parsed.Level)
 	if v.feed != nil && v.feed.hasLevels() {
@@ -264,9 +276,9 @@ func (m Model) logText(line logstore.Line, quiet bool) string {
 		message = t.muted
 	}
 	if parsed.Message != "" {
-		start += m.colourLog(parsed.Message, message) + "  "
+		start += m.colourLog(parsed.Message, message, find) + "  "
 	}
-	return start + m.colourLog(parsed.Rest, t.muted)
+	return start + m.colourLog(parsed.Rest, t.muted, find)
 }
 
 func (f *logFeed) hasLevels() bool {
@@ -275,21 +287,13 @@ func (f *logFeed) hasLevels() bool {
 }
 
 // colourLog marks what you search for, and gives the rest one style.
-func (m Model) colourLog(text string, style lipgloss.Style) string {
-	query := logstore.Fold(m.logs.query)
-	if query == "" {
-		return style.Render(text)
+func (m Model) colourLog(text string, style lipgloss.Style, find finder) string {
+	line, done := "", 0
+	for _, place := range find.places(text) {
+		line += style.Render(text[done:place[0]]) + m.theme.match.Render(text[place[0]:place[1]])
+		done = place[1]
 	}
-	folded, line, done := logstore.Fold(text), "", 0
-	for {
-		i := strings.Index(folded[done:], query)
-		if i < 0 {
-			return line + style.Render(text[done:])
-		}
-		start, end := done+i, done+i+len(query)
-		line += style.Render(text[done:start]) + m.theme.match.Render(text[start:end])
-		done = end
-	}
+	return line + style.Render(text[done:])
 }
 
 func rateWords(rate float64) string {
@@ -335,7 +339,7 @@ func (m Model) logKeys() [][2]string {
 		return [][2]string{{"type", "where to save"}, {"enter", "save"}, {"ctrl+u", "clear"}, {"esc", "cancel"}}
 	}
 	if v.typing {
-		return [][2]string{{"type", "to find"}, {"enter", "newest match"}, {"esc", "clear"}}
+		return [][2]string{{"type", "to find"}, {"enter", "newest match"}, onOff(v.regex, "ctrl+r", "use a regex", "plain text"), {"esc", "clear"}}
 	}
 	if v.store == nil {
 		return [][2]string{{"esc", "back"}, {"q", "quit"}}

@@ -233,7 +233,7 @@ func (m Model) problemRows() int {
 
 func (m Model) drawOverview(width, height int) []string {
 	t, d := m.theme, m.desk
-	heading := func(s string) string { return "  " + t.muted.Render(s) }
+	heading := func(s string) string { return t.muted.Render(ruled("  "+s, width-1)) }
 	var lines []string
 
 	// How full is the cluster?
@@ -258,21 +258,25 @@ func (m Model) drawOverview(width, height int) []string {
 		}
 		lines = append(lines, "  "+words)
 	}
-	nameWidth := max(10, width-4-34)
-	for i := d.list.top; i < min(len(d.rows), d.list.top+m.problemRows()); i++ {
-		r := d.rows[i]
+	shown := d.rows[min(d.list.top, len(d.rows)):min(len(d.rows), d.list.top+m.problemRows())]
+	nameWidth := 0 // the reason stands right behind the longest name
+	for _, r := range shown {
+		nameWidth = max(nameWidth, ansi.StringWidth(r.row.Namespace+"/"+r.row.Name))
+	}
+	nameWidth = min(nameWidth, max(10, width-4-34))
+	for i, r := range shown {
 		p := kubernetes.Pod{State: r.row.Cells[2], Ready: r.row.Cells[1]}
 		fmt.Sscan(r.row.Cells[3], &p.Restarts)
-		lines = append(lines, m.row(width, i == d.list.cursor && !d.onSidebar, []cell{
+		lines = append(lines, m.row(width, d.list.top+i == d.list.cursor && !d.onSidebar, []cell{
 			{m.blockStyle(p), block(p) + " "},
-			{t.text, fit(r.row.Namespace+"/"+r.row.Name, nameWidth) + "  "},
+			{t.text, fit(r.row.Namespace+"/"+r.row.Name, nameWidth) + "   "},
 			{t.health[r.health], describe(p)},
 		}))
 	}
 
 	// Who uses the most?
 	lines = append(lines, "")
-	half := (width - 2) / 2
+	half := (width - 3) / 2
 	cpu := m.topPods("TOP CPU", half, func(a kubernetes.Amount) int64 { return a.CPU }, cpuText)
 	memory := m.topPods("TOP MEMORY", half, func(a kubernetes.Amount) int64 { return a.Memory }, memoryText)
 	for i := range cpu {
@@ -282,10 +286,11 @@ func (m Model) drawOverview(width, height int) []string {
 	// What changed? Most problems start with a change.
 	if room := height - len(lines) - 5; room > 1 && len(d.changes) > 0 {
 		lines = append(lines, "", heading("RECENT CHANGES"))
+		var news [][4]string
 		for _, r := range d.changes[:min(len(d.changes), room)] {
-			lines = append(lines, "  "+t.muted.Render(fit(kubernetes.Age(r.Created, time.Now()), 5))+
-				t.key.Bold(false).Render(fit(r.Cells[1], 18))+" "+r.Namespace+"/"+r.Name+"  "+t.muted.Render(r.Cells[3]))
+			news = append(news, [4]string{kubernetes.Age(r.Created, time.Now()), r.Cells[1], r.Namespace + "/" + r.Name, r.Cells[3]})
 		}
+		lines = append(lines, m.newsLines(news, t.key.Bold(false), width)...)
 	}
 
 	// What did Kubernetes complain about?
@@ -296,12 +301,24 @@ func (m Model) drawOverview(width, height int) []string {
 	case len(d.warnings) == 0:
 		lines = append(lines, "  None in about the last hour")
 	}
-	for _, e := range d.warnings {
-		if len(lines) >= height {
-			break
-		}
-		lines = append(lines, "  "+t.muted.Render(fit(kubernetes.Age(e.Last, time.Now()), 5))+
-			t.health[warning].Render(fit(e.Reason, 18))+" "+e.Namespace+"/"+e.Object+"  "+t.muted.Render(e.Message))
+	var news [][4]string
+	for _, e := range d.warnings[:max(0, min(len(d.warnings), height-len(lines)))] {
+		news = append(news, [4]string{kubernetes.Age(e.Last, time.Now()), e.Reason, e.Namespace + "/" + e.Object, e.Message})
+	}
+	return append(lines, m.newsLines(news, t.health[warning], width)...)
+}
+
+// newsLines puts when, what, where and the details of each item in columns.
+func (m Model) newsLines(news [][4]string, what lipgloss.Style, width int) []string {
+	where := 0
+	for _, n := range news {
+		where = max(where, ansi.StringWidth(n[2]))
+	}
+	where = min(where, max(10, (width-26)*3/5)) // leave room for the details
+	var lines []string
+	for _, n := range news {
+		lines = append(lines, "  "+m.theme.muted.Render(fit(n[0], 5))+what.Render(fit(n[1], 17))+"  "+
+			fit(n[2], where)+"   "+m.theme.muted.Render(strings.ReplaceAll(n[3], "\n", " ")))
 	}
 	return lines
 }
@@ -416,7 +433,7 @@ func (m Model) topPods(title string, width int, value func(kubernetes.Amount) in
 		}
 		return strings.Compare(a.name, b.name)
 	})
-	lines := []string{"  " + m.theme.muted.Render(title)}
+	lines := []string{m.theme.muted.Render(ruled("  "+title, width-1))}
 	for i := range 5 {
 		line := ""
 		if i < len(all) {

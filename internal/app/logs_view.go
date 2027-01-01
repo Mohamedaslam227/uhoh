@@ -11,6 +11,7 @@ import (
 
 	"github.com/Mohamedaslam227/uhoh/internal/logline"
 	"github.com/Mohamedaslam227/uhoh/internal/logstore"
+	"github.com/Mohamedaslam227/uhoh/internal/tools/kubernetes"
 )
 
 // logTextWidth is the room for the text of a line.
@@ -65,8 +66,8 @@ func (m Model) logHeadline() string {
 	case v.previous:
 		right = t.health[warning].Render("↶ before the last restart")
 	default:
-		right = t.muted.Render(rateWords(v.rate())+"  ") + t.health[healthy].Render("● live")
-		if _, problem := v.feed.status(); problem && !v.isApp() {
+		right = t.muted.Render(v.paceWords(time.Now())+"  ") + t.health[healthy].Render("● live")
+		if v.feed.isLost(v.isApp()) {
 			right = t.health[changing].Render("◌ no stream")
 		}
 	}
@@ -294,6 +295,15 @@ func (m Model) colourLog(text string, style lipgloss.Style, find finder) string 
 		done = place[1]
 	}
 	return line + style.Render(text[done:])
+}
+
+// paceWords is how fast lines come. A pod can write nothing for days, which would
+// look like a broken page if we didn't say so.
+func (v *logView) paceWords(now time.Time) string {
+	if rate := v.rate(); rate > 0 || v.newest.IsZero() || now.Sub(v.newest) < rateWindow {
+		return rateWords(rate)
+	}
+	return "nothing written for " + kubernetes.Age(v.newest, now)
 }
 
 func rateWords(rate float64) string {

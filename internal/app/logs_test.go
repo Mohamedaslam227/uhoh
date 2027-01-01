@@ -365,3 +365,32 @@ func TestLogsOfAnApp(t *testing.T) {
 func (logCluster) PodsOf(context.Context, kubernetes.Resource, string, string) ([]kubernetes.Pod, error) {
 	return []kubernetes.Pod{{Namespace: "shop", Name: "web-1-a", Containers: "app"}, {Namespace: "shop", Name: "web-1-b", Containers: "app proxy"}}, nil
 }
+
+// A pod that writes nothing must not look like a page that stands still.
+func TestLogsSayWhenThePodIsSilent(t *testing.T) {
+	m, _, s := openLogScreen(t, WorkspaceLayout, 120, 20)
+	s.Line(time.Now().Add(-26*time.Hour), "the last words")
+	m = tick(m)
+	want(t, m, "the last words", "nothing written for "+kubernetes.Age(time.Now().Add(-26*time.Hour), time.Now()), "live")
+	s.Line(time.Now(), "back again")
+	if m = tick(m); strings.Contains(text(m), "nothing written") {
+		t.Errorf("it writes again:\n%s", text(m))
+	}
+	s.Status("lost the connection", true)
+	if m = tick(m); strings.Contains(text(m), "● live") {
+		t.Errorf("not live without a connection:\n%s", text(m))
+	}
+}
+
+// One pod with a problem does not stop an app, but losing the cluster does.
+func TestLogsOfAnAppAreLost(t *testing.T) {
+	var feed logFeed
+	feed.setStatus("a", "waiting to start", true)
+	if feed.isLost(true) || !feed.isLost(false) {
+		t.Error("the other pods still write")
+	}
+	feed.setStatus("", "no answer", true)
+	if !feed.isLost(true) {
+		t.Error("no pod can write")
+	}
+}

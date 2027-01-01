@@ -40,7 +40,8 @@ type logView struct {
 	raw, wrap bool // how to show a line
 	arrivals  []arrival
 
-	first, next int // which lines are saved, as of the last tick
+	first, next int       // which lines are saved, as of the last tick
+	newest      time.Time // when the last line was written
 	opened      time.Time
 	firstSeen   time.Time // when the first lines were there
 	dated       bool      // some lines are not from today, so show the date too
@@ -137,6 +138,15 @@ func (f *logFeed) counts() [logline.Error + 1]int {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.levels
+}
+
+// isLost is true when no lines can come. One pod of an app with a problem does not
+// stop the others.
+func (f *logFeed) isLost(isApp bool) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	_, all := f.problems[""]
+	return f.saveErr != nil || all || !isApp && len(f.problems) > 0
 }
 
 func (f *logFeed) status() (string, bool) {
@@ -282,6 +292,9 @@ func (m *Model) updateLogs(msg tea.Msg) tea.Cmd {
 		gone, _ := slices.BinarySearch(v.matches, v.first)
 		v.matches = v.matches[gone:]
 		loading := m.updateOlder()
+		if lines, err := v.store.Lines(v.next-1, 1); err == nil && len(lines) == 1 {
+			v.newest = lines[0].Time
+		}
 		v.arrived(time.Now())
 		if v.next == 0 && time.Since(v.opened) < 5*time.Second {
 			return nextLogTick(v.seq, firstCheck)

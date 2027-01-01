@@ -114,6 +114,7 @@ uhoh check -n shop -wait 5m
 ![Logs](docs/images/logs.png)
 
 - The last lines show at once, then new ones follow live. Older ones load behind them.
+- A silent pod says so (`nothing written for 3h`), and a dead connection is noticed in about 10 seconds.
 - `uhoh` finds the level and the message in JSON, `key=value` and other common formats, and puts
   the rest behind them in grey. `v` shows the original line.
 - `/` finds a word without hiding the other lines, `e` shows only errors and warnings, and `p`

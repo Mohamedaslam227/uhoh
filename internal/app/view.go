@@ -41,6 +41,9 @@ func (m Model) draw() string {
 	if m.data != nil {
 		return m.drawData()
 	}
+	if m.paper != nil {
+		return m.drawPaper()
+	}
 	return m.layoutNow().draw(m)
 }
 
@@ -91,6 +94,9 @@ func (m Model) headline(logo bool) string {
 		right = t.key.Render("⇄ "+m.forwards[0].local) + "  " + right
 	} else if n > 1 {
 		right = t.key.Render(fmt.Sprintf("⇄ %d ports", n)) + "  " + right
+	}
+	if m.opts.ReadOnly {
+		right = t.key.Render("⊘ read-only") + "  " + right
 	}
 	right = " " + right + "  "
 	return fit("  "+badge+"  "+t.strong.Render(words), m.width-ansi.StringWidth(right)) + right
@@ -353,6 +359,9 @@ func (m Model) commandLine() string {
 	if m.data != nil {
 		return m.theme.muted.Render("  " + m.dataCommand())
 	}
+	if m.paper != nil && m.paper.command == "" {
+		return ""
+	}
 	return m.theme.muted.Render("  $ " + m.command())
 }
 
@@ -362,6 +371,8 @@ func (m Model) command() string {
 		command = m.change.change.Command
 	} else if m.logs != nil {
 		command = m.logCommand()
+	} else if m.paper != nil {
+		command = m.paper.command
 	} else {
 		return m.layoutNow().command(m)
 	}
@@ -385,6 +396,8 @@ func (m Model) keysLine() string {
 		keys = m.logKeys()
 	case m.change != nil:
 		keys = m.changeKeys()
+	case m.paper != nil:
+		keys = m.paperKeys()
 	case m.data != nil:
 		keys = m.dataKeys()
 	case m.finding:

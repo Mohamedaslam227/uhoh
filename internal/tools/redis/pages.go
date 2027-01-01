@@ -39,6 +39,12 @@ func (s *Session) Load(ctx context.Context, r tool.Request) (tool.Page, error) {
 		page, err = s.streamsPage(ctx, r.Fresh)
 	case r.Tab == "Keys":
 		page, err = s.keysPage(ctx, r)
+	case (r.Tab == "Biggest keys" || r.Tab == "Never expire") && len(r.Path) > 0:
+		page, err = s.value(ctx, strings.TrimPrefix(r.Path[0], oneKey))
+	case r.Tab == "Biggest keys":
+		page, err = s.biggestKeys(ctx, r.Fresh)
+	case r.Tab == "Never expire":
+		page, err = s.neverExpire(ctx, r.Fresh)
 	case r.Tab == "Databases":
 		page, err = s.databases(ctx)
 	case r.Tab == "Slow log":

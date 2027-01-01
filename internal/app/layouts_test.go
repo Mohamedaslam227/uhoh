@@ -46,7 +46,7 @@ func TestChooseColours(t *testing.T) {
 		t.Fatal(err)
 	}
 	var saved string
-	m := New(t.Context(), deskCluster{}, Options{Themes: themes, Save: func(_, colours string) error { saved = colours; return nil }})
+	m := New(t.Context(), deskCluster{}, Options{Themes: themes, Save: func(_, colours string, _ bool) error { saved = colours; return nil }})
 	m = send(m, tea.WindowSizeMsg{Width: 120, Height: 30})
 	m = pressDesk(m, "T")
 	if !m.picker.open {
@@ -65,6 +65,9 @@ func placeOf(title string) int { return slices.Index(places(), title) }
 // Every pod view, also yours, needs a cell for each column.
 func TestPodViews(t *testing.T) {
 	for _, v := range podViews() {
+		if v.group == "" {
+			t.Errorf("%s needs a group in the sidebar", v.title)
+		}
 		m := New(t.Context(), deskCluster{}, Options{Cluster: "test"})
 		m = send(m, tea.WindowSizeMsg{Width: 160, Height: 30})
 		db := pod("data", "db-0", "Running")

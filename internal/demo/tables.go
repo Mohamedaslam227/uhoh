@@ -28,6 +28,7 @@ func (c *Cluster) List(ctx context.Context, r kubernetes.Resource, namespace str
 		columns("Name", "Ready", "Age")
 	case "services":
 		columns("Name", "Type", "Cluster-IP", "Port(s)", "Age")
+		t.Columns = append(t.Columns, kubernetes.Column{Name: "Selector", Wide: true})
 	case "configmaps", "secrets":
 		columns("Name", "Data", "Age")
 	case "namespaces", "nodes":
@@ -41,6 +42,23 @@ func (c *Cluster) List(ctx context.Context, r kubernetes.Resource, namespace str
 			add(e.Namespace, e.Object, e.Last, c.age(e.Last), "Warning", e.Reason, e.Object, fmt.Sprint(e.Count), e.Message)
 		}
 		return t, err
+	case kubernetes.CronJobs.Name:
+		columns("Name", "Schedule", "Age")
+		runs := map[string]kubernetes.Runs{}
+		for _, j := range []struct {
+			namespace, name, schedule string
+			runs                      kubernetes.Runs
+		}{
+			{"shop", "daily-report", "0 6 * * *", kubernetes.Runs{State: "fine"}},
+			{"shop", "orders-backup", "0 3 * * *", kubernetes.Runs{State: kubernetes.FailedRun, Problem: "Job has reached the specified backoff limit, last success 2d ago"}},
+			{"payments", "close-the-books", "0 * * * *", kubernetes.Runs{State: kubernetes.LateRun + " 3h", Problem: "It had to start 3h ago, last success 4h ago"}},
+			{"accounts", "newsletter", "0 9 * * 1", kubernetes.Runs{State: "paused"}},
+		} {
+			created := c.started.Add(-1500 * time.Hour)
+			add(j.namespace, j.name, created, j.name, j.schedule, c.age(created))
+			runs[j.namespace+"/"+j.name] = j.runs
+		}
+		return kubernetes.WithRuns(t, runs), nil
 	default:
 		columns("Name", "Age")
 		return t, nil
@@ -50,10 +68,11 @@ func (c *Cluster) List(ctx context.Context, r kubernetes.Resource, namespace str
 			created := c.started.Add(-2000 * time.Hour)
 			add("", n, created, n, "Ready", c.age(created))
 		}
-		return t, nil
+		usage, err := c.Usage(ctx)
+		return kubernetes.WithPressure(t, usage.Nodes), err
 	}
 
-	seen := map[string]bool{}
+	seen, behind, rollouts := map[string]bool{}, map[string]kubernetes.Behind{}, map[string]kubernetes.Rollout{}
 	for i, w := range workloads {
 		created := c.started.Add(-age(i))
 		old := c.age(created)
@@ -64,8 +83,18 @@ func (c *Cluster) List(ctx context.Context, r kubernetes.Resource, namespace str
 				ready--
 			}
 			add(w.namespace, w.name, created, w.name, fmt.Sprintf("%d/%d", ready, w.pods), old)
+			rollout := kubernetes.Rollout{State: "done"}
+			if w.state != "" && w.state != "CrashLoopBackOff" { // the crashing one worked at first
+				rollout = kubernetes.Rollout{State: fmt.Sprintf("%s at 1/%d", kubernetes.StuckRollout, w.pods), Problem: "ReplicaSet \"" + w.name + "-7c9fd\" has timed out progressing."}
+			}
+			rollouts[w.namespace+"/"+w.name] = rollout
 		case "services":
-			add(w.namespace, w.name, created, w.name, "ClusterIP", fmt.Sprintf("192.0.2.%d", i+10), "80/TCP", old)
+			add(w.namespace, w.name, created, w.name, "ClusterIP", fmt.Sprintf("192.0.2.%d", i+10), "80/TCP", old, "app="+w.name)
+			b := kubernetes.Behind{Ready: w.pods, Total: w.pods}
+			if w.state != "" {
+				b.Ready--
+			}
+			behind[w.namespace+"/"+w.name] = b
 		case "configmaps":
 			add(w.namespace, w.name+"-settings", created, w.name+"-settings", "3", old)
 		case "secrets":
@@ -79,9 +108,22 @@ func (c *Cluster) List(ctx context.Context, r kubernetes.Resource, namespace str
 			}
 		case kubernetes.Changes.Name:
 			if w.resource == "deployments" {
-				add(w.namespace, "deployment/"+w.name, created, old+" ago", "new version", "deployment/"+w.name, w.image)
+				image, version, _ := strings.Cut(w.image[strings.LastIndex(w.image, "/")+1:], ":")
+				before := len(t.Rows)
+				add(w.namespace, w.name, created, old+" ago", "new version", w.name, fmt.Sprintf("%s:0.6.1 → %s:%s", image, image, version))
+				if len(t.Rows) > before {
+					t.Rows[before].Labels = map[string]string{kubernetes.VersionLabel: w.name + "-7c9fd"}
+				}
 			}
 		}
+	}
+	if r.Name == kubernetes.Services.Name {
+		created := c.started.Add(-3000 * time.Hour)
+		add("shop", "old-web", created, "old-web", "ClusterIP", "192.0.2.99", "80/TCP", c.age(created), "app=old-web")
+		t = kubernetes.WithPodsReady(t, behind)
+	}
+	if len(rollouts) > 0 {
+		t = kubernetes.WithRollouts(t, rollouts)
 	}
 	return t, nil
 }

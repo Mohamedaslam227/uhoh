@@ -22,6 +22,8 @@ type Cluster struct {
 	pods    []kubernetes.Pod
 }
 
+const breaksAfter = 45 * time.Second
+
 // workload is one Deployment, StatefulSet or DaemonSet with its pods.
 type workload struct {
 	namespace, name, resource string
@@ -31,23 +33,24 @@ type workload struct {
 	restarts                  int
 	kind, port                string
 	cpu, memory               int64 // in thousandths of a core and in MB
+	risks                     kubernetes.Risk
 }
 
 var workloads = []workload{
 	{namespace: "shop", name: "web", resource: "deployments", pods: 4, image: "example.com/shop/web:2.8.1", cpu: 120, memory: 180},
 	{namespace: "shop", name: "checkout", resource: "deployments", pods: 3, image: "example.com/shop/checkout:4.1.0", state: "CrashLoopBackOff", restarts: 17, cpu: 90, memory: 210},
-	{namespace: "shop", name: "search", resource: "deployments", pods: 2, image: "example.com/shop/search:1.9.3", cpu: 340, memory: 730},
+	{namespace: "shop", name: "search", resource: "deployments", pods: 2, image: "example.com/shop/search:1.9.3", cpu: 340, memory: 730, risks: kubernetes.NoMemoryLimit | kubernetes.MayBeRoot},
 	{namespace: "shop", name: "orders-db", resource: "statefulsets", pods: 2, image: "postgres:17.2", kind: "postgres", port: "5432", cpu: 210, memory: 890},
 	{namespace: "shop", name: "cart-cache", resource: "statefulsets", pods: 1, image: "valkey/valkey:8.1", kind: "redis", port: "6379", cpu: 35, memory: 260},
 	{namespace: "payments", name: "ledger", resource: "deployments", pods: 2, image: "example.com/payments/ledger:3.0.2", cpu: 150, memory: 320},
-	{namespace: "payments", name: "fraud-check", resource: "deployments", pods: 2, image: "example.com/payments/fraud:0.7.0", state: "ImagePullBackOff", cpu: 80, memory: 400},
+	{namespace: "payments", name: "fraud-check", resource: "deployments", pods: 2, image: "example.com/payments/fraud:0.7.0", state: "ImagePullBackOff", cpu: 80, memory: 400, risks: kubernetes.Root},
 	{namespace: "payments", name: "ledger-db", resource: "statefulsets", pods: 1, image: "postgis/postgis:16-3.4", kind: "postgres", port: "5433", cpu: 110, memory: 640},
 	{namespace: "accounts", name: "login", resource: "deployments", pods: 3, image: "example.com/accounts/login:5.2.0", cpu: 60, memory: 150},
 	{namespace: "accounts", name: "sessions", resource: "statefulsets", pods: 1, image: "redis:8.0", kind: "redis", port: "16379", cpu: 25, memory: 90},
-	{namespace: "accounts", name: "mailer", resource: "deployments", pods: 1, image: "example.com/accounts/mailer:1.3.4", state: "Pending"},
+	{namespace: "accounts", name: "mailer", resource: "deployments", pods: 1, image: "example.com/accounts/mailer:latest", state: "Pending", risks: kubernetes.NoMemoryLimit | kubernetes.NoHealthCheck | kubernetes.LatestImage},
 	{namespace: "monitoring", name: "metrics", resource: "statefulsets", pods: 2, image: "example.com/metrics:3.1.0", cpu: 410, memory: 1900},
-	{namespace: "monitoring", name: "node-agent", resource: "daemonsets", pods: 3, image: "example.com/agent:1.12.0", cpu: 20, memory: 45},
-	{namespace: "ingress", name: "gateway", resource: "deployments", pods: 2, image: "example.com/gateway:1.31.0", cpu: 70, memory: 120},
+	{namespace: "monitoring", name: "node-agent", resource: "daemonsets", pods: 3, image: "example.com/agent:1.12.0", cpu: 20, memory: 45, risks: kubernetes.NoHealthCheck | kubernetes.Privileged | kubernetes.HostFiles | kubernetes.Root},
+	{namespace: "ingress", name: "gateway", resource: "deployments", pods: 2, image: "example.com/gateway:1.31.0", cpu: 70, memory: 120, risks: kubernetes.HostNetwork},
 }
 
 var nodes = []string{"node-a", "node-b", "node-c"}
@@ -63,13 +66,25 @@ func New(now time.Time) *Cluster {
 				Namespace: w.namespace, Name: podName(w, n), State: "Running", Ready: "1/1", Kind: classify.App, Port: w.port,
 				Image: w.image, Node: nodes[(i+n)%len(nodes)], Created: now.Add(-age(i) - time.Duration(n)*time.Minute), Containers: w.name,
 				Requests: kubernetes.Amount{CPU: w.cpu, Memory: w.memory * megabyte},
+				Promised: kubernetes.Amount{CPU: w.cpu, Memory: w.memory * megabyte},
 				Limits:   kubernetes.Amount{CPU: 4 * w.cpu, Memory: 2 * w.memory * megabyte},
+			}
+			kind := map[string]string{"deployments": "Deployment", "statefulsets": "StatefulSet", "daemonsets": "DaemonSet"}[w.resource]
+			p.Owner, p.Risks = kind+"/"+w.name, w.risks
+			if w.resource == "deployments" {
+				p.Version = w.name + "-7c9fd"
+			}
+			if w.risks.Has(kubernetes.NoMemoryLimit) {
+				p.Limits.Memory = 0
 			}
 			if w.kind != "" {
 				p.Kind = w.kind
 			}
 			if n == 0 && w.state != "" {
 				p.State, p.Ready, p.Restarts = w.state, "0/1", w.restarts
+				if w.restarts == 0 {
+					p.NotReadySince = p.Created.Add(20 * time.Second)
+				}
 			}
 			c.pods = append(c.pods, p)
 		}
@@ -125,6 +140,20 @@ func (c *Cluster) WatchPods(ctx context.Context, namespace string, out chan<- ku
 	case out <- kubernetes.PodUpdate{Pods: pods}:
 	case <-ctx.Done():
 	}
+	// After a while something breaks, to show the alert.
+	select {
+	case <-time.After(breaksAfter):
+	case <-ctx.Done():
+		return nil
+	}
+	pods = slices.Clone(pods)
+	if i := slices.IndexFunc(pods, func(p kubernetes.Pod) bool { return p.State == "Running" && p.Ready == "1/1" && p.Kind == classify.App }); i >= 0 {
+		pods[i].State, pods[i].Ready, pods[i].Restarts = "CrashLoopBackOff", "0/1", 3
+	}
+	select {
+	case out <- kubernetes.PodUpdate{Pods: pods}:
+	case <-ctx.Done():
+	}
 	<-ctx.Done()
 	return nil
 }
@@ -154,7 +183,11 @@ func (c *Cluster) Usage(context.Context) (kubernetes.Usage, error) {
 	}
 	u := kubernetes.Usage{Pods: used}
 	for _, name := range nodes {
-		u.Nodes = append(u.Nodes, kubernetes.NodeUsage{Name: name, Ready: true, Used: perNode[name], Capacity: kubernetes.Amount{CPU: 4000, Memory: 8192 * megabyte}})
+		node := kubernetes.NodeUsage{Name: name, Ready: true, MaxPods: 110, Used: perNode[name], Capacity: kubernetes.Amount{CPU: 4000, Memory: 8192 * megabyte}}
+		if name == "node-b" {
+			node.Trouble = []string{"low on disk"}
+		}
+		u.Nodes = append(u.Nodes, node)
 	}
 	return u, nil
 }
@@ -192,8 +225,8 @@ func (c *Cluster) DeploymentHistory(_ context.Context, namespace, name string) (
 	image, _, _ := strings.Cut(w.image, ":")
 	return []kubernetes.Revision{
 		{Number: 3, When: c.started.Add(-3 * time.Hour), What: w.image, Current: true},
-		{Number: 2, When: c.started.Add(-50 * time.Hour), What: image + ":1.0.1"},
-		{Number: 1, When: c.started.Add(-400 * time.Hour), What: image + ":1.0.0"},
+		{Number: 2, When: c.started.Add(-50 * time.Hour), What: image + ":0.6.1"},
+		{Number: 1, When: c.started.Add(-400 * time.Hour), What: image + ":0.6.0"},
 	}, nil
 }
 

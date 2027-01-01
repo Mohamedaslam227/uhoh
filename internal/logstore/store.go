@@ -168,13 +168,23 @@ func (s *Store) bounds() (first, next int) {
 
 // Lines returns up to n lines, starting at a line number.
 func (s *Store) Lines(from, n int) ([]Line, error) {
-	lines := make([]Line, 0, n)
-	err := s.each(from, n, func(_ int, record []byte) {
+	lines, _, err := s.Read(from, n)
+	return lines, err
+}
+
+// Read is like Lines, and also says which line is the first one. That is a later
+// one than you asked for when the oldest lines were dropped.
+func (s *Store) Read(from, n int) (lines []Line, first int, err error) {
+	lines = make([]Line, 0, n)
+	err = s.each(from, n, func(number int, record []byte) {
+		if len(lines) == 0 {
+			first = number
+		}
 		stamp, text, _ := strings.Cut(string(record), " ")
 		t, _ := time.Parse(time.RFC3339Nano, stamp)
 		lines = append(lines, Line{Time: t, Text: text})
 	})
-	return lines, err
+	return lines, first, err
 }
 
 // Find looks through up to n lines for a text, ignoring upper and lower case. It

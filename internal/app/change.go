@@ -58,6 +58,8 @@ type (
 	applied struct {
 		seq int
 		err error
+		// The change is done, but it is not in the history.
+		forgotten error
 	}
 )
 
@@ -75,9 +77,22 @@ func (m *Model) pickAction() {
 	}
 	if r.Name == kubernetes.Pods.Name {
 		add("Logs", func(m *Model) tea.Cmd { return m.openLogs(t.namespace, t.name) })
-		add("Open a shell in it", func(m *Model) tea.Cmd { return m.pickShell(t) })
+		add("Incident report: events, last change and logs in one file", func(m *Model) tea.Cmd { return m.openReport(t) })
+		if !m.opts.ReadOnly { // in a shell, you can change anything
+			add("Open a shell in it", func(m *Model) tea.Cmd { return m.pickShell(t) })
+		}
 		add("Forward a port to this computer", func(m *Model) tea.Cmd { return m.pickPort(t) })
-		add("Delete it", now(kubernetes.Delete(r, t.namespace, t.name)))
+		if !m.opts.ReadOnly {
+			add("Delete it", now(kubernetes.Delete(r, t.namespace, t.name)))
+		}
+	}
+	if m.opts.ReadOnly {
+		if len(all) == 0 {
+			m.notice = "uhoh is read-only, so there is nothing to do here with " + r.Title
+			return
+		}
+		m.openPicker(r.Singular+"/"+t.name+", read-only", all)
+		return
 	}
 	if r.CanRestart() {
 		add("Restart", now(kubernetes.Restart(r, t.namespace, t.name, time.Now())))
@@ -314,6 +329,9 @@ func (m *Model) updateChange(msg tea.Msg) tea.Cmd {
 		}
 		m.change = nil
 		m.notice = "done: " + v.title
+		if msg.forgotten != nil {
+			m.notice += ", but the history was not written: " + oneLine(msg.forgotten.Error())
+		}
 		if m.layoutNow().tables && !m.desk.isLive() {
 			return m.refreshNow()
 		}
@@ -346,7 +364,11 @@ func (m *Model) handleChangeKey(msg tea.KeyPressMsg) tea.Cmd {
 		}
 		v.busy, v.ready = true, false // a second y must not do it twice
 		source, ctx, seq, change, preview := m.source, m.ctx, v.seq, v.change, v.preview
-		return func() tea.Msg { return applied{seq, source.Apply(ctx, change, preview)} }
+		remember := m.remember(change.Namespace, change.Title, change.Command)
+		return func() tea.Msg {
+			err := source.Apply(ctx, change, preview)
+			return applied{seq, err, remember(err != nil)}
+		}
 	case "e":
 		if v.again != nil && !v.busy {
 			return v.again(m, v.edited)
@@ -471,13 +493,19 @@ func (m *Model) pickShell(t target) tea.Cmd {
 		}
 		open := func(container string) func(*Model) tea.Cmd {
 			return func(m *Model) tea.Cmd {
-				return tea.ExecProcess(shellCommand(cluster, t.namespace, t.name, container), func(err error) tea.Msg {
+				remember := m.remember(t.namespace, "Open a shell in pod/"+t.name, "kubectl exec -it "+t.name+" -n "+t.namespace+" -c "+container+" -- sh")
+				return tea.Batch(func() tea.Msg {
+					if err := remember(false); err != nil {
+						return notice("the history was not written: " + oneLine(err.Error()))
+					}
+					return nil
+				}, tea.ExecProcess(shellCommand(cluster, t.namespace, t.name, container), func(err error) tea.Msg {
 					var exit *exec.ExitError
 					if err == nil || errors.As(err, &exit) && exit.ExitCode() != 1 && exit.ExitCode() < 126 {
 						return nil // a shell ends with the code of your last command
 					}
 					return notice("the shell ended with an error. Small images often have no shell inside")
-				})
+				}))
 			}
 		}
 		return func(m *Model) tea.Cmd {

@@ -91,39 +91,6 @@ func (m Model) deskBar() string {
 	return fit(line, m.width-ansi.StringWidth(right)) + right
 }
 
-func (m Model) sidebar() []string {
-	t, d := m.theme, m.desk
-	entry := func(i int, name string) string {
-		style := t.text
-		if i == d.place {
-			style = t.key
-		}
-		return m.row(sidebarWidth, d.onSidebar && i == d.sidebarCursor, []cell{{style, name}})
-	}
-	lines, cursorLine, group := []string{entry(0, "Overview")}, 0, ""
-	for i, r := range kubernetes.Resources {
-		if r.Group != group {
-			group = r.Group
-			lines = append(lines, "  "+t.muted.Render(strings.ToUpper(group)))
-		}
-		if i+1 == d.sidebarCursor {
-			cursorLine = len(lines)
-		}
-		lines = append(lines, entry(i+1, r.Title))
-	}
-	lines = append(lines, "  "+t.muted.Render("DATA"))
-	for i, v := range podViews() {
-		place := len(kubernetes.Resources) + 1 + i
-		if place == d.sidebarCursor {
-			cursorLine = len(lines)
-		}
-		lines = append(lines, entry(place, v.title))
-	}
-	// On a short screen, scroll so the cursor stays visible.
-	top := max(0, min(cursorLine-m.bodyRows()/2, len(lines)-m.bodyRows()))
-	return lines[top:]
-}
-
 func (m Model) deskMain(width, height int) []string {
 	noData := len(m.namespaces) == 0
 	switch {
@@ -146,6 +113,7 @@ func (m Model) deskMain(width, height int) []string {
 
 func (m Model) drawTable(width, height int) []string {
 	t, d := m.theme, m.desk
+	view, _ := d.view()
 	if len(d.rows) == 0 {
 		switch {
 		case d.tableErr != nil:
@@ -154,6 +122,8 @@ func (m Model) drawTable(width, height int) []string {
 			return []string{t.muted.Render("Loading…")}
 		case m.query != "":
 			return []string{"Nothing matches “" + m.query + "”"}
+		case view.empty != "":
+			return []string{view.empty}
 		case d.namespace != "" && (d.isLive() || d.resource().Namespaced):
 			return []string{"No " + d.title() + " in " + d.namespace}
 		default:
@@ -221,7 +191,7 @@ func (m Model) drawTable(width, height int) []string {
 			switch columns[j] {
 			case "NAME", "LAST SEEN", "WHAT", "OBJECT":
 				style = t.text
-			case "STATUS", "READY", "TYPE", "PORT", "REASON", "ADVICE":
+			case "STATUS", "READY", "PODS READY", "ROLLOUT", "LAST RUN", "PRESSURE", "TYPE", "PORT", "REASON", "ADVICE", "WHAT CAN GO WRONG", "WHAT IT MAY DO":
 				style = m.stateStyle(r.health)
 				if (columns[j] == "TYPE" || columns[j] == "PORT") && r.kind != classify.App {
 					style = t.kind[r.kind]
@@ -263,7 +233,7 @@ func (m Model) problemRows() int {
 
 func (m Model) drawOverview(width, height int) []string {
 	t, d := m.theme, m.desk
-	heading := func(s string) string { return "  " + t.muted.Render(s) }
+	heading := func(s string) string { return t.muted.Render(ruled("  "+s, width-1)) }
 	var lines []string
 
 	// How full is the cluster?
@@ -277,7 +247,17 @@ func (m Model) drawOverview(width, height int) []string {
 	} else {
 		lines = append(lines, "  "+t.muted.Render("Loading CPU and memory…"), "")
 	}
-	lines = append(lines, m.podSummary(), m.nodeSummary(), "")
+	lines = append(lines, m.podSummary(), m.nodeSummary())
+	if len(d.unanswered) > 0 {
+		lines = append(lines, m.brokenSummary("Services", "no ready pods", d.unanswered))
+	}
+	if len(d.stuck) > 0 {
+		lines = append(lines, m.brokenSummary("Rollouts", "stuck", m.stuckNames()))
+	}
+	if len(d.crons) > 0 {
+		lines = append(lines, m.brokenSummary("CronJobs", "not fine", d.crons))
+	}
+	lines = append(lines, "")
 
 	// What is wrong?
 	lines = append(lines, heading(fmt.Sprintf("NEEDS ATTENTION  %d", d.total)))
@@ -288,21 +268,31 @@ func (m Model) drawOverview(width, height int) []string {
 		}
 		lines = append(lines, "  "+words)
 	}
-	nameWidth := max(10, width-4-34)
-	for i := d.list.top; i < min(len(d.rows), d.list.top+m.problemRows()); i++ {
-		r := d.rows[i]
-		p := kubernetes.Pod{State: r.row.Cells[2], Ready: r.row.Cells[1]}
-		fmt.Sscan(r.row.Cells[3], &p.Restarts)
-		lines = append(lines, m.row(width, i == d.list.cursor && !d.onSidebar, []cell{
+	shown := d.rows[min(d.list.top, len(d.rows)):min(len(d.rows), d.list.top+m.problemRows())]
+	nameWidth := 0 // the reason stands right behind the longest name
+	for _, r := range shown {
+		nameWidth = max(nameWidth, ansi.StringWidth(r.row.Namespace+"/"+r.row.Name))
+	}
+	nameWidth = min(nameWidth, max(10, width-4-34))
+	reasons, reasonWidth := make([]string, len(shown)), 0
+	for i, r := range shown {
+		p, _ := m.podAt(r.row)
+		reasons[i] = describe(p)
+		reasonWidth = max(reasonWidth, ansi.StringWidth(reasons[i]))
+	}
+	for i, r := range shown {
+		p, _ := m.podAt(r.row)
+		lines = append(lines, m.row(width, d.list.top+i == d.list.cursor && !d.onSidebar, []cell{
 			{m.blockStyle(p), block(p) + " "},
-			{t.text, fit(r.row.Namespace+"/"+r.row.Name, nameWidth) + "  "},
-			{t.health[r.health], describe(p)},
+			{t.text, fit(r.row.Namespace+"/"+r.row.Name, nameWidth) + "   "},
+			{t.health[r.health], fit(reasons[i], reasonWidth) + "   "},
+			{t.muted, usefulPart(m.sinceWords(p), width-10-nameWidth-reasonWidth)},
 		}))
 	}
 
 	// Who uses the most?
 	lines = append(lines, "")
-	half := (width - 2) / 2
+	half := (width - 3) / 2
 	cpu := m.topPods("TOP CPU", half, func(a kubernetes.Amount) int64 { return a.CPU }, cpuText)
 	memory := m.topPods("TOP MEMORY", half, func(a kubernetes.Amount) int64 { return a.Memory }, memoryText)
 	for i := range cpu {
@@ -312,10 +302,11 @@ func (m Model) drawOverview(width, height int) []string {
 	// What changed? Most problems start with a change.
 	if room := height - len(lines) - 5; room > 1 && len(d.changes) > 0 {
 		lines = append(lines, "", heading("RECENT CHANGES"))
+		var news [][4]string
 		for _, r := range d.changes[:min(len(d.changes), room)] {
-			lines = append(lines, "  "+t.muted.Render(fit(kubernetes.Age(r.Created, time.Now()), 5))+
-				t.key.Bold(false).Render(fit(r.Cells[1], 18))+" "+r.Namespace+"/"+r.Name+"  "+t.muted.Render(r.Cells[3]))
+			news = append(news, [4]string{kubernetes.Age(r.Created, time.Now()), r.Cells[1], r.Namespace + "/" + r.Name, r.Cells[3]})
 		}
+		lines = append(lines, m.newsLines(news, t.key.Bold(false), width)...)
 	}
 
 	// What did Kubernetes complain about?
@@ -326,15 +317,30 @@ func (m Model) drawOverview(width, height int) []string {
 	case len(d.warnings) == 0:
 		lines = append(lines, "  None in about the last hour")
 	}
-	for _, e := range d.warnings {
-		if len(lines) >= height {
-			break
-		}
-		lines = append(lines, "  "+t.muted.Render(fit(kubernetes.Age(e.Last, time.Now()), 5))+
-			t.health[warning].Render(fit(e.Reason, 18))+" "+e.Namespace+"/"+e.Object+"  "+t.muted.Render(e.Message))
+	var news [][4]string
+	for _, e := range d.warnings[:max(0, min(len(d.warnings), height-len(lines)))] {
+		news = append(news, [4]string{kubernetes.Age(e.Last, time.Now()), e.Reason, e.Namespace + "/" + e.Object, e.Message})
+	}
+	return append(lines, m.newsLines(news, t.health[warning], width)...)
+}
+
+// newsLines puts when, what, where and the details of each item in columns.
+func (m Model) newsLines(news [][4]string, what lipgloss.Style, width int) []string {
+	where := 0
+	for _, n := range news {
+		where = max(where, ansi.StringWidth(n[2]))
+	}
+	where = min(where, max(10, (width-26)*3/5)) // leave room for the details
+	var lines []string
+	for _, n := range news {
+		lines = append(lines, "  "+m.theme.muted.Render(fit(n[0], 5))+what.Render(fit(n[1], 17))+"  "+
+			fit(n[2], where)+"   "+m.theme.muted.Render(strings.ReplaceAll(n[3], "\n", " ")))
 	}
 	return lines
 }
+
+// labelWidth is the space for the names on top of the overview.
+const labelWidth = 10
 
 func (m Model) gauge(name string, full float64, words string, trend []float64, width int) string {
 	const size = 24
@@ -346,7 +352,7 @@ func (m Model) gauge(name string, full float64, words string, trend []float64, w
 		style = m.theme.health[warning]
 	}
 	filled := max(0, min(size, int(full*size+0.5)))
-	line := "  " + fit(name, 8) + style.Render(strings.Repeat("█", filled)) + m.theme.muted.Render(strings.Repeat("░", size-filled)) +
+	line := "  " + fit(name, labelWidth) + style.Render(strings.Repeat("█", filled)) + m.theme.muted.Render(strings.Repeat("░", size-filled)) +
 		fmt.Sprintf(" %3.0f%%  ", full*100) + m.theme.muted.Render(fit(words, 22))
 	if len(trend) > 1 {
 		line += m.theme.key.Render(sparkline(trend)) + m.theme.muted.Render(" since you opened")
@@ -396,7 +402,7 @@ func (m Model) podSummary() string {
 			total++
 		}
 	}
-	line := "  " + fit("Pods", 8) + fmt.Sprint(total)
+	line := "  " + fit("Pods", labelWidth) + fmt.Sprint(total)
 	for _, c := range []struct {
 		sign, word string
 		style      lipgloss.Style
@@ -411,21 +417,65 @@ func (m Model) podSummary() string {
 	return line
 }
 
+// nodeSummary counts the nodes, and names the ones with trouble.
 func (m Model) nodeSummary() string {
-	if !m.desk.usageKnown {
+	nodes := m.desk.nodes
+	if len(nodes) == 0 {
 		return ""
 	}
-	var down []string
-	for _, n := range m.desk.usage.Nodes {
-		if !n.Ready {
-			down = append(down, n.Name)
+	ready := 0
+	var bad, full []string
+	for _, n := range nodes {
+		switch {
+		case !n.Ready:
+			bad = append(bad, n.Name+" not ready")
+			continue
+		case len(n.Trouble) == 0:
+		case strings.HasPrefix(n.Trouble[0], kubernetes.AlmostFull):
+			full = append(full, n.Name+" "+n.Trouble[0])
+		default:
+			bad = append(bad, n.Name+" "+strings.Join(n.Trouble, " and "))
 		}
+		ready++
 	}
-	line := "  " + fit("Nodes", 8) + fmt.Sprintf("%d of %d ready", len(m.desk.usage.Nodes)-len(down), len(m.desk.usage.Nodes))
-	if len(down) > 0 {
-		line += "   " + m.theme.health[broken].Render("✗ "+strings.Join(down, ", "))
+	line := "  " + fit("Nodes", labelWidth) + fmt.Sprintf("%d of %d ready", ready, len(nodes))
+	if len(bad) > 0 {
+		line += "   " + m.theme.health[broken].Render("✗ "+firstFew(bad))
+	}
+	if len(full) > 0 {
+		line += "   " + m.theme.health[warning].Render("▲ "+firstFew(full))
 	}
 	return line
+}
+
+// firstFew names two things, and counts the others.
+func firstFew(names []string) string {
+	const most = 2
+	words := strings.Join(names[:min(most, len(names))], ", ")
+	if more := len(names) - most; more > 0 {
+		words += fmt.Sprintf(" and %d more", more)
+	}
+	return words
+}
+
+// stuckNames are the stuck Deployments, with what is wrong with their pods.
+func (m Model) stuckNames() []string {
+	names := slices.Clone(m.desk.stuck)
+	for i, full := range names {
+		namespace, name, _ := strings.Cut(full, "/")
+		for _, p := range m.pods[namespace] { // the worst is first
+			if p.Owner == "Deployment/"+name && healthOf(p) != healthy {
+				names[i] += " (" + describe(p) + ")"
+				break
+			}
+		}
+	}
+	return names
+}
+
+// brokenSummary names a few things of one kind that are broken.
+func (m Model) brokenSummary(kind, what string, names []string) string {
+	return "  " + fit(kind, labelWidth) + m.theme.health[broken].Render("✗ "+what+": ") + firstFew(names)
 }
 
 // topPods returns exactly 6 lines: a heading and the 5 biggest pods.
@@ -446,7 +496,7 @@ func (m Model) topPods(title string, width int, value func(kubernetes.Amount) in
 		}
 		return strings.Compare(a.name, b.name)
 	})
-	lines := []string{"  " + m.theme.muted.Render(title)}
+	lines := []string{m.theme.muted.Render(ruled("  "+title, width-1))}
 	for i := range 5 {
 		line := ""
 		if i < len(all) {
@@ -597,6 +647,11 @@ func (m Model) facts(width int) []string {
 		}
 		field("Image", p.Image)
 		field("Node", p.Node)
+		field("Last change", m.changeFact(p))
+		field("Check-up", strings.Join(m.podRisks(p), ", "))
+		if counts(p) {
+			field("Security", strings.Join(securityWords(p.Risks), ", "))
+		}
 		return lines
 	}
 
@@ -633,8 +688,8 @@ func (m Model) drawHelp() []string {
 	var lines []string
 	for _, k := range [][2]string{
 		{"", "MOVE"}, {"↑↓ or j k", "up and down"}, {"pgup pgdn", "one page"}, {"home end", "first and last"},
-		{"←", "go to the sidebar"}, {"enter", "open"}, {"esc", "back"},
-		{"", "FIND"}, {"/", "find in this list"}, {":", "go to anything: views, namespaces, clusters, pods"},
+		{"←", "go to the sidebar"}, {"pgup pgdn", "in the sidebar: other group"}, {"enter", "open"}, {"esc", "back"},
+		{"", "FIND"}, {"/", "find in this list"}, {":", "go to anything: views, namespaces, clusters, pods, your history"},
 		{"f", "choose a namespace"}, {"c", "switch cluster"}, {"n  N", "next or previous problem"},
 		{"", "SHOW"}, {"l", "logs of a pod, or of all pods of a Deployment, a Service and so on"}, {"enter", "on a Postgres or Redis pod: open the database"}, {"p", "open it as a pod instead"}, {"", "DO"}, {"a", "actions: shell, forward a port, restart, scale, change image, go back, edit"}, {"s", "sort pods by problems, CPU, memory, restarts or age"}, {"tab", "next tab of an open item"},
 		{"r", "refresh now"}, {"t", "switch the layout: workspace or map"}, {"T", "choose other colours"}, {"q", "quit"},
@@ -721,7 +776,7 @@ func (m Model) deskKeys(problem [2]string) [][2]string {
 	case m.help:
 		return [][2]string{{"any key", "close"}}
 	case d.onSidebar:
-		return [][2]string{{"↑↓", "move"}, {"enter", "open"}, {"esc", "back"}, {":", "go to"}, {"t", "map"}, {"?", "all keys"}, {"q", "quit"}}
+		return [][2]string{{"↑↓", "move"}, {"pgup/pgdn", "group"}, {"enter", "open"}, {"esc", "back"}, {":", "go to"}, {"t", "map"}, {"?", "all keys"}, {"q", "quit"}}
 	case d.detail != nil:
 		keys := [][2]string{{"tab", "next tab"}, {"↑↓", "scroll"}}
 		if d.detail.resource.Name == kubernetes.Pods.Name {

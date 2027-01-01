@@ -37,7 +37,7 @@ func tableRow(namespace, name, labels, cells string) string {
 
 func TestListReadsAllPages(t *testing.T) {
 	c := fakeAPI(t, func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/apis/apps/v1/namespaces/shop/deployments" || !strings.Contains(r.Header.Get("Accept"), "as=Table") {
+		if r.URL.Path != "/apis/batch/v1/namespaces/shop/jobs" || !strings.Contains(r.Header.Get("Accept"), "as=Table") {
 			t.Errorf("unexpected request %s, Accept %q", r.URL, r.Header.Get("Accept"))
 		}
 		if r.URL.Query().Get("continue") == "" {
@@ -47,7 +47,7 @@ func TestListReadsAllPages(t *testing.T) {
 		}
 		fmt.Fprintf(w, `{"metadata":{},"rows":[%s]}`, tableRow("shop", "b", "", `"b",null,"img"`))
 	})
-	table, err := c.List(t.Context(), Deployments, "shop")
+	table, err := c.List(t.Context(), Resource{Name: "jobs", Path: "/apis/batch/v1", Namespaced: true}, "shop")
 	if err != nil {
 		t.Fatal(err)
 	}

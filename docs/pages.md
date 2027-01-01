@@ -6,12 +6,12 @@ remembers. A key or new data changes the `Model`, and then the screen is drawn a
 
 ## A page about pods
 
-The sidebar pages "Databases" and "Right-sizing" are pod views: tables with one row for each
-pod. To add one, write a function that makes the rows, and add it to `podViews` in
-[views.go](../internal/app/views.go):
+The sidebar pages "Databases", "Right-sizing", "Check-up" and "Security" are pod views: tables
+with one row for each pod, or for each group of pods. To add one, write a function that makes the
+rows, and add it to `podViews` in [views.go](../internal/app/views.go):
 
 ```go
-{title: "Restarting", columns: podColumns, rows: Model.restartingRows, command: "kubectl get pods", podTable: true},
+{group: "Advice", title: "Restarting", columns: podColumns, rows: Model.restartingRows, command: "kubectl get pods", podTable: true},
 ```
 
 ```go
@@ -22,7 +22,7 @@ func (m Model) restartingRows() []deskRow {
 }
 ```
 
-Finding, opening, logs, actions and `:` then work by themselves.
+`group` is the heading in the sidebar. Finding, opening, logs, actions and `:` then work by themselves.
 [sizing.go](../internal/app/sizing.go) shows a page with its own columns.
 
 If you need something the cluster knows but `uhoh` doesn't read yet, add a method to `Source` in
@@ -47,10 +47,16 @@ whole screen, so they work in every layout.
 | `app.go` | the `Model`, start and messages |
 | `keys.go` | keys that work everywhere |
 | `workspace*.go`, `map.go` | the layouts |
-| `views.go`, `sizing.go` | pod views |
+| `sidebar.go` | the sidebar, and which groups are folded |
+| `since.go` | the last change before a problem |
+| `room.go` | how full each node is |
+| `views.go`, `sizing.go`, `checkup.go`, `security.go` | pod views |
 | `logs*.go` | logs |
 | `data*.go` | the pages of a tool |
 | `change.go` | actions, the preview and `y` |
+| `paper.go`, `done.go`, `report.go` | pages to read: the history and the incident report |
+| `alert.go` | the sound when something starts to fail |
+| `check.go` | `uhoh check`, without a screen |
 | `picker.go` | the box behind `:` |
 
 ## Check it

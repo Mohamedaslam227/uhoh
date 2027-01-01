@@ -86,7 +86,9 @@ func TestPostgres(t *testing.T) {
 
 	t.Run("every page loads", func(t *testing.T) {
 		for _, tab := range s.Tabs() {
-			if page := load(tool.Request{Tab: tab}); page.Text != "" {
+			page := load(tool.Request{Tab: tab})
+			alone := os.Getenv("UHOH_TEST_REPLICA") == "" && strings.HasPrefix(page.Text, "No replica reads from this server")
+			if page.Text != "" && !alone && !strings.HasPrefix(page.Text, "Every index was used") {
 				t.Errorf("%s: %s", tab, page.Text)
 			}
 		}
@@ -146,6 +148,36 @@ func TestPostgres(t *testing.T) {
 			t.Errorf("%d rows", n)
 		}
 		load(tool.Request{Tab: "Overview"}) // the connection comes back
+	})
+	t.Run("unused indexes", func(t *testing.T) {
+		admin(`drop table if exists parts, shops`)
+		admin(`create table shops (id int primary key, mail text unique, city text, name text)`)
+		admin(`insert into shops select i, 'mail ' || i, 'city ' || i, 'name ' || i from generate_series(1, 5000) i`)
+		admin(`create index shops_city on shops (city)`)
+		admin(`create index shops_name on shops (name)`)
+		admin(`create table parts (id int, kind text) partition by range (id)`)
+		admin(`create table parts_1 partition of parts for values from (1) to (100)`)
+		admin(`create index parts_kind on parts (kind)`)
+		admin(`set enable_seqscan = off; select * from shops where name = 'name 7'; select pg_stat_force_next_flush()`)
+		page := load(tool.Request{Tab: "Unused indexes"})
+		found := map[string][]string{}
+		for _, r := range page.Grid.Rows {
+			found[r.Cells[0]] = r.Cells
+		}
+		if c := found["shops_city"]; c == nil || c[1] != "public.shops" || number(c[2]) < 100_000 || c[3] != "5000" || !strings.Contains(c[5], "(city)") {
+			t.Errorf("shops_city: %q", c)
+		}
+		for _, name := range []string{"shops_name", "shops_pkey", "shops_mail_key"} {
+			if found[name] != nil {
+				t.Errorf("%s is used or needed", name)
+			}
+		}
+		if c := found["parts_1_kind_idx"]; c == nil || c[4] != "part of parts_kind" {
+			t.Errorf("partition: %q", c)
+		}
+		if !strings.Contains(page.Note, "not used since") {
+			t.Error(page.Note)
+		}
 	})
 	t.Run("locked table", func(t *testing.T) {
 		blocker, err := Open(t.Context(), dial, good)

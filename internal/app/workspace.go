@@ -69,12 +69,18 @@ type desk struct {
 	usage      kubernetes.Usage
 	usageErr   error
 	usageKnown bool
+	nodes      []kubernetes.NodeUsage         // also known without metrics-server
 	cpu, mem   []float64                      // how full the cluster was, oldest first
 	podUse     map[string][]kubernetes.Amount // of each pod, oldest first
 	warnings   []kubernetes.Event
 	warnErr    error
 	changes    []kubernetes.Row // the newest ones, for the overview
 	changesAt  time.Time
+	versions   versions
+	unanswered []string // Services with pods, but none of them ready
+	stuck      []string // Deployments with a new version that doesn't start
+	crons      []string // CronJobs that failed or are late, with which of the two
+	cronsAt    time.Time
 
 	detail    *detail // the open item, or nil
 	detailSeq int     // grows with each tab, so late answers are ignored
@@ -119,7 +125,11 @@ type (
 		warnings     []kubernetes.Event
 		warnErr      error
 		changes      []kubernetes.Row
+		versions     versions
 		changesKnown bool
+
+		unanswered, stuck, crons                 []string
+		servicesKnown, rolloutsKnown, cronsAsked bool
 	}
 	usageTick    struct{ session, seq int }
 	detailLoaded struct {
@@ -221,6 +231,9 @@ func (m *Model) showTable(msg tableLoaded) tea.Cmd {
 	}
 	if d.tableErr = msg.err; msg.err == nil {
 		d.table, d.tableLoaded = msg.table, true
+		if d.resource().Name == kubernetes.Nodes.Name && d.resource().Path == kubernetes.Nodes.Path {
+			d.table = m.withRoom(msg.table)
+		}
 	}
 	m.rebuildRows()
 	// The next refresh is planned only after this one, so they never pile up.
@@ -245,8 +258,40 @@ func (m Model) loadUsage() tea.Cmd {
 	msg := usageLoaded{session: m.session, seq: m.desk.usageSeq}
 	// Reading the changes is more work for the cluster, so we do it less often.
 	wantChanges := m.desk.place == overviewPlace && time.Since(m.desk.changesAt) > changesRefresh
+	onOverview := m.desk.place == overviewPlace
+	// A cluster can have thousands of old Jobs, so this is also less often.
+	wantCrons := onOverview && time.Since(m.desk.cronsAt) > changesRefresh
+	brokenOnes := func(r kubernetes.Resource, reason string) (names []string, known bool) {
+		if !onOverview {
+			return nil, false
+		}
+		table, err := source.List(ctx, r, namespace)
+		if err != nil {
+			return nil, false // the overview is still useful without them
+		}
+		for _, row := range table.Rows {
+			if rowHealth(table.Columns, row) != broken {
+				continue
+			}
+			name := row.Namespace + "/" + row.Name
+			at := slices.IndexFunc(table.Columns, func(c kubernetes.Column) bool { return c.Name == reason })
+			if at >= 0 && at < len(row.Cells) {
+				name += " (" + row.Cells[at] + ")"
+			}
+			names = append(names, name)
+		}
+		return names, true
+	}
 	return func() tea.Msg {
 		var wait sync.WaitGroup
+		wait.Go(func() { msg.unanswered, msg.servicesKnown = brokenOnes(kubernetes.Services, "") })
+		wait.Go(func() { msg.stuck, msg.rolloutsKnown = brokenOnes(kubernetes.Deployments, "") })
+		wait.Go(func() {
+			if wantCrons {
+				msg.cronsAsked = true
+				msg.crons, _ = brokenOnes(kubernetes.CronJobs, kubernetes.LastRunColumn)
+			}
+		})
 		wait.Go(func() { msg.usage, msg.err = source.Usage(ctx) })
 		wait.Go(func() { msg.warnings, msg.warnErr = source.Warnings(ctx, namespace) })
 		wait.Go(func() {
@@ -257,7 +302,7 @@ func (m Model) loadUsage() tea.Cmd {
 			if err != nil {
 				return // the overview is still useful without them
 			}
-			msg.changesKnown = true
+			msg.changesKnown, msg.versions = true, versionsIn(table.Rows)
 			for _, r := range table.Rows {
 				if len(r.Cells) >= 4 && len(msg.changes) < 5 {
 					msg.changes = append(msg.changes, r)
@@ -278,8 +323,20 @@ func (m *Model) showUsage(msg usageLoaded) tea.Cmd {
 	if msg.warnErr == nil {
 		d.warnings = msg.warnings
 	}
+	if len(msg.usage.Nodes) > 0 {
+		d.nodes = msg.usage.Nodes
+	}
 	if msg.changesKnown {
-		d.changes, d.changesAt = msg.changes, time.Now()
+		d.changes, d.changesAt, d.versions = msg.changes, time.Now(), msg.versions
+	}
+	if msg.servicesKnown {
+		d.unanswered = msg.unanswered
+	}
+	if msg.rolloutsKnown {
+		d.stuck = msg.stuck
+	}
+	if msg.cronsAsked {
+		d.crons, d.cronsAt = msg.crons, time.Now()
 	}
 	if msg.err == nil {
 		podUse := make(map[string][]kubernetes.Amount, len(msg.usage.Pods)) // pods that are gone are not copied
@@ -414,6 +471,11 @@ func (m Model) podRow(p kubernetes.Pod) deskRow {
 
 // rowHealth reads the health of any resource from the columns it has.
 func rowHealth(columns []kubernetes.Column, r kubernetes.Row) health {
+	// A stuck rollout goes before everything else, also if the old pods still work.
+	at := slices.IndexFunc(columns, func(c kubernetes.Column) bool { return c.Name == kubernetes.RolloutColumn })
+	if at >= 0 && at < len(r.Cells) && strings.HasPrefix(r.Cells[at], kubernetes.StuckRollout) {
+		return broken
+	}
 	desired := ""
 	for i, c := range columns {
 		if i >= len(r.Cells) {
@@ -427,6 +489,35 @@ func rowHealth(columns []kubernetes.Column, r kubernetes.Row) health {
 			ready, total, isPair := strings.Cut(value, "/")
 			if isPair && ready != total || !isPair && desired != "" && value != desired {
 				return warning
+			}
+		case strings.ToLower(kubernetes.RolloutColumn):
+			if value != "done" && value != "-" && value != "?" {
+				return changing
+			}
+		case strings.ToLower(kubernetes.PressureColumn):
+			switch {
+			case value == "none", value == "?":
+			case strings.HasPrefix(value, kubernetes.AlmostFull):
+				return warning
+			default:
+				return broken // Kubernetes stops pods to make room
+			}
+		case strings.ToLower(kubernetes.LastRunColumn):
+			switch {
+			case strings.HasPrefix(value, kubernetes.FailedRun), strings.HasPrefix(value, kubernetes.LateRun):
+				return broken
+			case value == kubernetes.NoSuccess:
+				return warning
+			case value == "running":
+				return changing
+			}
+		case strings.ToLower(kubernetes.PodsReadyColumn):
+			ready, total, isPair := strings.Cut(value, "/")
+			switch {
+			case isPair && ready == "0":
+				return broken // nobody answers
+			case isPair && ready != total, value == kubernetes.NoPods:
+				return warning // without pods it may be switched off on purpose
 			}
 		case "type":
 			if value == "Warning" {
@@ -577,6 +668,10 @@ func (m *Model) sidebarKey(key string) tea.Cmd {
 		d.sidebarCursor = max(0, d.sidebarCursor-1)
 	case "down", "j":
 		d.sidebarCursor = min(last, d.sidebarCursor+1)
+	case "pgup":
+		d.sidebarCursor = groupBefore(d.sidebarCursor)
+	case "pgdown":
+		d.sidebarCursor = groupAfter(d.sidebarCursor)
 	case "home", "g":
 		d.sidebarCursor = 0
 	case "end", "G":

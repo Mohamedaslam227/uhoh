@@ -113,7 +113,7 @@ func (m *Model) moveLogs(by int) {
 func (m *Model) toggleMatches() {
 	v := m.logs
 	switch {
-	case v.problems: // these are always alone, or with the lines around them
+	case v.problems, v.only != nil: // these are always alone, or with the lines around them
 		v.around = linesAround - v.around
 	case v.query == "":
 		m.notice = "press / to find something first"
@@ -131,7 +131,7 @@ func (m *Model) toggleMatches() {
 // toggleProblems switches between all lines and only errors and warnings.
 func (m *Model) toggleProblems() tea.Cmd {
 	v := m.logs
-	v.problems = !v.problems
+	v.problems, v.only = !v.problems, nil
 	v.onlyMatches, v.around = v.problems, 0
 	return v.restartSearch()
 }
@@ -147,8 +147,11 @@ func (v *logView) grepCommand() string {
 	if !v.onlyMatches {
 		return ""
 	}
+	if v.only != nil {
+		return grepFor(*v.only)
+	}
 	if v.problems {
 		return " | grep -iE 'warn|error|fatal|panic'"
 	}
-	return " | grep -iF -C 10 -- '" + strings.ReplaceAll(v.query, "'", `'\''`) + "'"
+	return " | grep " + v.grepFlags() + " -C 10 -- '" + strings.ReplaceAll(v.query, "'", `'\''`) + "'"
 }

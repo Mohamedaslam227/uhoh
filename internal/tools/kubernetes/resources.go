@@ -24,6 +24,9 @@ var (
 	Pods        = Resource{"Pods", "Workloads", "pods", "pod", "/api/v1", true}
 	Deployments = Resource{"Deployments", "Workloads", "deployments", "deployment", "/apis/apps/v1", true}
 	Secrets     = Resource{"Secrets", "Config", "secrets", "secret", "/api/v1", true}
+	CronJobs    = Resource{"CronJobs", "Workloads", "cronjobs", "cronjob", "/apis/batch/v1", true}
+	Services    = Resource{"Services", "Network", "services", "service", "/api/v1", true}
+	Nodes       = Resource{"Nodes", "Cluster", "nodes", "node", "/api/v1", false}
 	Events      = Resource{"Events", "Cluster", "events", "event", "/api/v1", true}
 	// Helm releases are not a Kubernetes resource. Helm keeps them in Secrets.
 	Helm = Resource{"Helm releases", "Workloads", "helm", "release", "", true}
@@ -36,15 +39,15 @@ var Resources = []Resource{
 	{"StatefulSets", "Workloads", "statefulsets", "statefulset", "/apis/apps/v1", true},
 	{"DaemonSets", "Workloads", "daemonsets", "daemonset", "/apis/apps/v1", true},
 	{"Jobs", "Workloads", "jobs", "job", "/apis/batch/v1", true},
-	{"CronJobs", "Workloads", "cronjobs", "cronjob", "/apis/batch/v1", true},
+	CronJobs,
 	Helm,
 	Changes,
-	{"Services", "Network", "services", "service", "/api/v1", true},
+	Services,
 	{"Ingresses", "Network", "ingresses", "ingress", "/apis/networking.k8s.io/v1", true},
 	{"ConfigMaps", "Config", "configmaps", "configmap", "/api/v1", true},
 	Secrets,
 	{"Volume claims", "Storage", "persistentvolumeclaims", "persistentvolumeclaim", "/api/v1", true},
-	{"Nodes", "Cluster", "nodes", "node", "/api/v1", false},
+	Nodes,
 	{"Namespaces", "Cluster", "namespaces", "namespace", "/api/v1", false},
 	Events,
 }
@@ -84,6 +87,22 @@ func (c *Cluster) List(ctx context.Context, r Resource, namespace string) (Table
 	case Events.Name:
 		events, err := c.Events(ctx, namespace, "")
 		return eventTable(events), err
+	case Services.Name:
+		if r.Path == Services.Path { // Knative has "services" too
+			return c.services(ctx, namespace)
+		}
+	case Nodes.Name:
+		if r.Path == Nodes.Path {
+			return c.nodes(ctx)
+		}
+	case CronJobs.Name:
+		if r.Path == CronJobs.Path {
+			return c.cronJobs(ctx, namespace)
+		}
+	case "deployments", "statefulsets", "daemonsets":
+		if r.Path == Deployments.Path {
+			return c.withRollouts(ctx, r, namespace)
+		}
 	}
 	return c.list(ctx, r, namespace, "")
 }

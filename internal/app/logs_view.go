@@ -11,6 +11,7 @@ import (
 
 	"github.com/Mohamedaslam227/uhoh/internal/logline"
 	"github.com/Mohamedaslam227/uhoh/internal/logstore"
+	"github.com/Mohamedaslam227/uhoh/internal/tools/kubernetes"
 )
 
 // logTextWidth is the room for the text of a line.
@@ -65,8 +66,8 @@ func (m Model) logHeadline() string {
 	case v.previous:
 		right = t.health[warning].Render("↶ before the last restart")
 	default:
-		right = t.muted.Render(rateWords(v.rate())+"  ") + t.health[healthy].Render("● live")
-		if _, problem := v.feed.status(); problem && !v.isApp() {
+		right = t.muted.Render(v.paceWords(time.Now())+"  ") + t.health[healthy].Render("● live")
+		if v.feed.isLost(v.isApp()) {
 			right = t.health[changing].Render("◌ no stream")
 		}
 	}
@@ -77,16 +78,31 @@ func (m Model) logHeadline() string {
 // logInfo shows the find text, a problem with the stream, or how much is saved.
 func (m Model) logInfo() string {
 	t, v := m.theme, m.logs
+	if v.save.asking {
+		return m.saveInfo()
+	}
 	var parts []string
-	if v.problems && v.query == "" && !v.typing {
+	if v.alike.open {
+		parts = append(parts, t.key.Render("similar lines")+" "+t.muted.Render(v.alikeInfo()))
+	} else if v.only != nil {
+		parts = append(parts, t.key.Render("only lines like “"+cut(v.only.text, max(20, m.width/3))+"”")+" "+t.muted.Render(v.matchCount()))
+	}
+	if v.problems && v.query == "" && !v.typing && !v.alike.open {
 		parts = append(parts, t.key.Render("only errors and warnings")+" "+t.muted.Render(v.matchCount()))
 	}
-	if v.typing || v.query != "" {
+	if (v.typing || v.query != "") && !v.alike.open {
 		text := "/" + v.query
+		if v.regex {
+			text = "regex " + text
+		}
 		if v.typing {
 			text += "▏"
 		}
-		parts = append(parts, t.key.Render(text)+" "+t.muted.Render(v.matchCount()))
+		count := t.muted.Render(v.matchCount())
+		if v.findErr != nil {
+			count = t.health[warning].Render("! " + v.findErr.Error())
+		}
+		parts = append(parts, t.key.Render(text)+" "+count)
 	}
 	if v.store == nil {
 		return "  " + strings.Join(parts, "   ")
@@ -101,11 +117,12 @@ func (m Model) logInfo() string {
 	if v.next == 0 {
 		return "  " + strings.Join(parts, "   ")
 	}
+	showCounts := !v.problems && v.only == nil && !v.alike.open // those show their own
 	counts := v.feed.counts()
-	if n := counts[logline.Error]; n > 0 && !v.problems {
+	if n := counts[logline.Error]; n > 0 && showCounts {
 		parts = append(parts, t.health[broken].Render(plural(n, "error")))
 	}
-	if n := counts[logline.Warn]; n > 0 && !v.problems {
+	if n := counts[logline.Warn]; n > 0 && showCounts {
 		parts = append(parts, t.health[warning].Render(plural(n, "warning")))
 	}
 	saved := plural(v.next-v.first, "line")
@@ -129,7 +146,7 @@ func (m Model) logInfo() string {
 func (v *logView) matchCount() string {
 	total := len(v.matches)
 	words := plural(total, "matching line")
-	if v.problems && v.query == "" {
+	if (v.problems || v.only != nil) && v.query == "" {
 		words = plural(total, "line")
 	}
 	if i, ok := slices.BinarySearch(v.matches, v.match); ok {
@@ -137,6 +154,8 @@ func (v *logView) matchCount() string {
 	}
 	if !v.isFiltering() {
 		words = ""
+	} else if v.searching && v.searched == 0 {
+		words = "searching…" // 0 would be a guess
 	} else if v.next-v.searched > findStep {
 		words += ", searching…"
 	}
@@ -155,6 +174,9 @@ func (m Model) logBody() []string {
 		return []string{"  " + t.muted.Render("Opening…")}
 	case v.next == v.first:
 		return []string{"  " + t.muted.Render("Reading the last lines… If this stays empty, the container has not written anything yet.")}
+	}
+	if v.alike.open {
+		return m.drawAlike()
 	}
 	rows := m.logRows()
 	if len(rows) == 0 {
@@ -228,21 +250,22 @@ func (m Model) logText(line logstore.Line, quiet bool) string {
 		}
 		start = t.names[uint(sum)%uint(len(t.names))].Render(fit(pod, podWidth)) + "  "
 	}
+	find := v.find
+	if !find.in(text) {
+		find = finder{} // ^ could still fit a part of the line
+	}
 	if v.raw {
 		if quiet {
 			return start + t.muted.Render(text)
 		}
-		return start + m.colourLog(text, t.text)
+		return start + m.colourLog(text, t.text, find)
 	}
 
 	parsed := logline.Parse(text)
-	if folded := logstore.Fold(v.query); folded != "" && !strings.Contains(logstore.Fold(parsed.Message+" "+parsed.Rest), folded) &&
-		strings.Contains(logstore.Fold(text), folded) {
-		return start + m.colourLog(text, t.text) // what you look for is in a part we would hide
+	if !find.isEmpty() && !find.in(parsed.Message) && !find.in(parsed.Rest) && find.in(text) {
+		return start + m.colourLog(text, t.text, find) // what you look for is in a part we would hide
 	}
-	style := map[logline.Level]lipgloss.Style{
-		logline.Error: t.health[broken], logline.Warn: t.health[warning], logline.Info: t.key.Bold(false), logline.Debug: t.muted, logline.Unknown: t.text,
-	}[parsed.Level]
+	style := m.levelStyle(parsed.Level)
 	if v.feed != nil && v.feed.hasLevels() {
 		start += style.Render(fit(parsed.Level.String(), 5)) + " "
 	}
@@ -254,9 +277,9 @@ func (m Model) logText(line logstore.Line, quiet bool) string {
 		message = t.muted
 	}
 	if parsed.Message != "" {
-		start += m.colourLog(parsed.Message, message) + "  "
+		start += m.colourLog(parsed.Message, message, find) + "  "
 	}
-	return start + m.colourLog(parsed.Rest, t.muted)
+	return start + m.colourLog(parsed.Rest, t.muted, find)
 }
 
 func (f *logFeed) hasLevels() bool {
@@ -265,21 +288,22 @@ func (f *logFeed) hasLevels() bool {
 }
 
 // colourLog marks what you search for, and gives the rest one style.
-func (m Model) colourLog(text string, style lipgloss.Style) string {
-	query := logstore.Fold(m.logs.query)
-	if query == "" {
-		return style.Render(text)
+func (m Model) colourLog(text string, style lipgloss.Style, find finder) string {
+	line, done := "", 0
+	for _, place := range find.places(text) {
+		line += style.Render(text[done:place[0]]) + m.theme.match.Render(text[place[0]:place[1]])
+		done = place[1]
 	}
-	folded, line, done := logstore.Fold(text), "", 0
-	for {
-		i := strings.Index(folded[done:], query)
-		if i < 0 {
-			return line + style.Render(text[done:])
-		}
-		start, end := done+i, done+i+len(query)
-		line += style.Render(text[done:start]) + m.theme.match.Render(text[start:end])
-		done = end
+	return line + style.Render(text[done:])
+}
+
+// paceWords is how fast lines come. A pod can write nothing for days, which would
+// look like a broken page if we didn't say so.
+func (v *logView) paceWords(now time.Time) string {
+	if rate := v.rate(); rate > 0 || v.newest.IsZero() || now.Sub(v.newest) < rateWindow {
+		return rateWords(rate)
 	}
+	return "nothing written for " + kubernetes.Age(v.newest, now)
 }
 
 func rateWords(rate float64) string {
@@ -321,11 +345,17 @@ func onOff(on bool, key, turnOn, turnOff string) [2]string {
 
 func (m Model) logKeys() [][2]string {
 	v := m.logs
+	if v.save.asking {
+		return [][2]string{{"type", "where to save"}, {"enter", "save"}, {"ctrl+u", "clear"}, {"esc", "cancel"}}
+	}
 	if v.typing {
-		return [][2]string{{"type", "to find"}, {"enter", "newest match"}, {"esc", "clear"}}
+		return [][2]string{{"type", "to find"}, {"enter", "newest match"}, onOff(v.regex, "ctrl+r", "use a regex", "plain text"), {"esc", "clear"}}
 	}
 	if v.store == nil {
 		return [][2]string{{"esc", "back"}, {"q", "quit"}}
+	}
+	if v.alike.open {
+		return m.alikeKeys()
 	}
 	keys := [][2]string{{"↑↓", "scroll"}, {"/", "find"}}
 	if v.query != "" {
@@ -339,18 +369,22 @@ func (m Model) logKeys() [][2]string {
 	if v.paused {
 		keys = append(keys, [2]string{"end", "live"})
 	}
-	keys = append(keys, onOff(v.problems, "e", "only errors", "all lines"), onOff(v.wrap, "w", "whole lines", "one row each"), onOff(v.raw, "v", "original", "readable"))
+	keys = append(keys, onOff(v.problems, "e", "only errors", "all lines"), [2]string{"s", "similar"}, [2]string{"S", "save"})
+	if v.query != "" {
+		keys = append(keys, [2]string{"esc", "clear"})
+	} else {
+		keys = append(keys, [2]string{"esc", "back"}, [2]string{"q", "quit"})
+	}
+	// A narrow window cuts the line off, so what you need least comes last.
+	keys = append(keys, onOff(v.wrap, "w", "whole lines", "one row each"), onOff(v.raw, "v", "original", "readable"))
+	if len(v.containers) > 1 {
+		keys = append(keys, [2]string{"x", "next container"})
+	}
 	if !v.isApp() {
 		keys = append(keys, onOff(v.previous, "p", "before restart", "now"))
 	}
 	if !v.wrap {
 		keys = append(keys, [2]string{"←→", "sideways"})
 	}
-	if len(v.containers) > 1 {
-		keys = append(keys, [2]string{"x", "next container"})
-	}
-	if v.query != "" {
-		return append(keys, [2]string{"esc", "clear"})
-	}
-	return append(keys, [2]string{"esc", "back"}, [2]string{"q", "quit"})
+	return keys
 }

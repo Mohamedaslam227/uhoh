@@ -108,6 +108,9 @@ func shortReason(err error) string {
 			return "the container is waiting to start: " + reason
 		}
 	}
+	if strings.Contains(err.Error(), "http2: client connection lost") {
+		return "lost the connection to the cluster, connecting again"
+	}
 	return err.Error()
 }
 

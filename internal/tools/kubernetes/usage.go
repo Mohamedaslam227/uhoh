@@ -19,6 +19,8 @@ type NodeUsage struct {
 	Name           string
 	Ready          bool
 	Used, Capacity Amount
+	MaxPods        int64
+	Trouble        []string // such as "low on disk", the worst first
 }
 
 // Usage is what the cluster uses right now.
@@ -48,38 +50,24 @@ type metricsList struct {
 	} `json:"items"`
 }
 
-// Usage reads CPU and memory. It needs metrics-server in the cluster.
+// Usage reads CPU and memory. It needs metrics-server in the cluster. Without it, the
+// answer still has the nodes, next to the error.
 func (c *Cluster) Usage(ctx context.Context) (Usage, error) {
 	ctx, cancel := context.WithTimeout(ctx, answerTimeout)
 	defer cancel()
 
-	var nodes, pods metricsList
-	if err := c.metrics(ctx, "nodes", &nodes); err != nil {
-		return Usage{}, err
+	nodes, noMetrics, err := c.nodeUsage(ctx)
+	if noMetrics != nil {
+		return Usage{Nodes: nodes}, noMetrics
 	}
-	if err := c.metrics(ctx, "pods", &pods); err != nil {
-		return Usage{}, err
-	}
-	list, err := c.client.CoreV1().Nodes().List(ctx, metav1.ListOptions{})
 	if err != nil {
-		return Usage{}, fmt.Errorf("list nodes: %w", err)
+		return Usage{}, err
 	}
-
-	used := map[string]Amount{}
-	for _, n := range nodes.Items {
-		used[n.Metadata.Name] = amount(n.Usage)
+	var pods metricsList
+	if err := c.metrics(ctx, "pods", &pods); err != nil {
+		return Usage{Nodes: nodes}, err
 	}
-	usage := Usage{Pods: map[string]Amount{}}
-	for i := range list.Items {
-		n := &list.Items[i]
-		ready := false
-		for _, cond := range n.Status.Conditions {
-			if cond.Type == corev1.NodeReady {
-				ready = cond.Status == corev1.ConditionTrue
-			}
-		}
-		usage.Nodes = append(usage.Nodes, NodeUsage{n.Name, ready, used[n.Name], amount(n.Status.Allocatable)})
-	}
+	usage := Usage{Nodes: nodes, Pods: map[string]Amount{}}
 	for _, p := range pods.Items {
 		var total Amount
 		for _, container := range p.Containers {

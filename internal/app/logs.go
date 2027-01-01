@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"maps"
 	"slices"
-	"strings"
 	"sync"
 	"time"
 
@@ -41,7 +40,8 @@ type logView struct {
 	raw, wrap bool // how to show a line
 	arrivals  []arrival
 
-	first, next int // which lines are saved, as of the last tick
+	first, next int       // which lines are saved, as of the last tick
+	newest      time.Time // when the last line was written
 	opened      time.Time
 	firstSeen   time.Time // when the first lines were there
 	dated       bool      // some lines are not from today, so show the date too
@@ -52,16 +52,23 @@ type logView struct {
 
 	typing    bool
 	query     string
-	findSeq   int // grows with each new find text
+	regex     bool // the query is a regular expression
+	find      finder
+	findErr   error // the expression is wrong, or not finished yet
+	findSeq   int   // grows with each new find text
 	searching bool
 	searched  int   // lines before this one are done
 	matches   []int // line numbers, oldest first
 	match     int   // the line we jumped to, or -1
 	jump      bool  // go to the newest match when the search is done
 
-	onlyMatches bool // hide lines that are not near a match
-	around      int  // how many lines near a match are shown too
-	problems    bool // errors and warnings are the matches
+	onlyMatches bool     // hide lines that are not near a match
+	around      int      // how many lines near a match are shown too
+	problems    bool     // errors and warnings are the matches
+	only        *logKind // these similar lines are the matches
+
+	alike alikeList
+	save  logSave
 }
 
 // logStream is one connection and the lines it saved.
@@ -131,6 +138,15 @@ func (f *logFeed) counts() [logline.Error + 1]int {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.levels
+}
+
+// isLost is true when no lines can come. One pod of an app with a problem does not
+// stop the others.
+func (f *logFeed) isLost(isApp bool) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	_, all := f.problems[""]
+	return f.saveErr != nil || all || !isApp && len(f.problems) > 0
 }
 
 func (f *logFeed) status() (string, bool) {
@@ -206,7 +222,7 @@ func (m *Model) startStream(container int) tea.Cmd {
 	v := &logView{
 		seq: m.logSeq, namespace: old.namespace, pod: old.pod, app: old.app, previous: old.previous,
 		containers: old.containers, container: container, match: -1, opened: time.Now(),
-		raw: old.raw, wrap: old.wrap, logStream: logStream{cancel: func() {}},
+		raw: old.raw, wrap: old.wrap, regex: old.regex, logStream: logStream{cancel: func() {}},
 	}
 	m.logs = v
 	stream, err := m.stream(tails[0])
@@ -276,6 +292,9 @@ func (m *Model) updateLogs(msg tea.Msg) tea.Cmd {
 		gone, _ := slices.BinarySearch(v.matches, v.first)
 		v.matches = v.matches[gone:]
 		loading := m.updateOlder()
+		if lines, err := v.store.Lines(v.next-1, 1); err == nil && len(lines) == 1 {
+			v.newest = lines[0].Time
+		}
 		v.arrived(time.Now())
 		if v.next == 0 && time.Since(v.opened) < 5*time.Second {
 			return nextLogTick(v.seq, firstCheck)
@@ -284,7 +303,11 @@ func (m *Model) updateLogs(msg tea.Msg) tea.Cmd {
 			lines, err := v.store.Lines(0, 1)
 			v.dated = err == nil && len(lines) == 1 && !sameDay(lines[0].Time, time.Now())
 		}
-		return tea.Batch(nextLogTick(v.seq, logRefresh), loading, v.search())
+		return tea.Batch(nextLogTick(v.seq, logRefresh), loading, v.search(), v.count())
+	case logSaved:
+		m.savedLog(msg)
+	case logCounted:
+		return m.addCounts(msg)
 	case logFound:
 		if msg.seq != v.seq || msg.findSeq != v.findSeq {
 			return nil
@@ -315,23 +338,37 @@ func sameDay(a, b time.Time) bool {
 
 // search looks through the lines that were not searched yet, one step at a time.
 func (v *logView) search() tea.Cmd {
-	if !v.isFiltering() || v.searching || v.store == nil {
+	if !v.isFiltering() || v.searching || v.store == nil || v.findErr != nil {
 		return nil
 	}
 	if v.searched >= v.next && !v.jump {
 		return nil
 	}
 	v.searching = true
-	store, text, from, problems := v.store, logstore.Fold(v.query), v.searched, v.problems
+	store, find, text, from, problems, only := v.store, v.find, logstore.Fold(v.query), v.searched, v.problems, v.only
 	msg := logFound{seq: v.seq, findSeq: v.findSeq}
 	return func() tea.Msg {
+		// An expression can be slow, so it must not hold the store for long.
+		if only != nil || find.re != nil {
+			msg.next, msg.err = readSteps(store, from, func(number int, line logstore.Line) {
+				if problems {
+					if _, body := splitPod(line.Text); logline.LevelOf(body) < logline.Warn {
+						return
+					}
+				}
+				if find.inLine(line.Text) && (only == nil || kindOf(line.Text) == *only) {
+					msg.matches = append(msg.matches, number)
+				}
+			})
+			return msg
+		}
 		if !problems {
 			msg.matches, msg.next, msg.err = store.Find(text, from, findStep)
 			return msg
 		}
 		msg.matches, msg.next, msg.err = store.Match(from, findStep, func(body []byte) bool {
 			_, line := splitPod(string(body))
-			return logline.LevelOf(line) >= logline.Warn && strings.Contains(logstore.Fold(line), text)
+			return logline.LevelOf(line) >= logline.Warn && find.in(line)
 		})
 		return msg
 	}
@@ -343,10 +380,11 @@ func (v *logView) setQuery(query string) tea.Cmd {
 	return v.restartSearch()
 }
 
-func (v *logView) isFiltering() bool { return v.query != "" || v.problems }
+func (v *logView) isFiltering() bool { return v.query != "" || v.problems || v.only != nil }
 
 func (v *logView) restartSearch() tea.Cmd {
 	v.findSeq++
+	v.find, v.findErr = newFinder(v.query, v.regex)
 	v.searching, v.searched, v.matches, v.match, v.jump = false, 0, nil, -1, false
 	return v.search()
 }
@@ -371,17 +409,17 @@ func (m *Model) jumpToMatch(i int) {
 
 	// On a long line, also move sideways until the match is visible.
 	lines, err := v.store.Lines(v.match, 1)
-	if err != nil || len(lines) == 0 || v.wrap || v.query == "" {
+	if err != nil || len(lines) == 0 || v.wrap {
 		return
 	}
 	text := ansi.Strip(m.logText(lines[0], false))
-	at := strings.Index(logstore.Fold(text), logstore.Fold(v.query))
-	if at < 0 {
+	places := v.find.places(text)
+	if len(places) == 0 {
 		return
 	}
-	column, room := ansi.StringWidth(text[:at]), m.logTextWidth()
-	if column < v.left || column+ansi.StringWidth(v.query) > v.left+room {
-		v.left = max(0, column-room/3)
+	start, end, room := ansi.StringWidth(text[:places[0][0]]), ansi.StringWidth(text[:places[0][1]]), m.logTextWidth()
+	if start < v.left || end > v.left+room {
+		v.left = max(0, start-room/3)
 	}
 }
 
@@ -419,8 +457,24 @@ func (m *Model) scrollLogs(top int) {
 
 func (m *Model) handleLogKey(msg tea.KeyPressMsg) tea.Cmd {
 	v, key := m.logs, msg.String()
+	switch {
+	case v.save.asking:
+		return m.handleSaveKey(msg)
+	case v.save.running && !v.typing && slices.Contains([]string{"q", "esc", "x", "p"}, key):
+		m.notice = "still saving, one moment" // these would end the log
+		return nil
+	}
+	if v.alike.open {
+		return m.handleAlikeKey(key)
+	}
 	if v.typing {
 		switch {
+		case key == "ctrl+r":
+			v.regex = !v.regex
+			return v.setQuery(v.query)
+		case key == "enter" && v.findErr != nil:
+			m.notice = "this regex does not work yet: " + v.findErr.Error()
+			return nil
 		case key == "enter":
 			v.typing = false
 			if v.query == "" {
@@ -446,6 +500,9 @@ func (m *Model) handleLogKey(msg tea.KeyPressMsg) tea.Cmd {
 		}
 		if v.problems {
 			return m.toggleProblems()
+		}
+		if v.only != nil { // back to the list you came from
+			return tea.Batch(v.showOnly(nil), m.openAlike())
 		}
 		v.stop()
 		m.logs = nil
@@ -495,6 +552,10 @@ func (m *Model) handleLogKey(msg tea.KeyPressMsg) tea.Cmd {
 		return m.loadOlder()
 	case "e":
 		return m.toggleProblems()
+	case "s":
+		return m.openAlike()
+	case "S":
+		m.askSave()
 	case "w":
 		v.wrap, v.left = !v.wrap, 0
 	case "v":

@@ -217,7 +217,7 @@ func TestSwitchCluster(t *testing.T) {
 
 func TestSwitchTheme(t *testing.T) {
 	saved := ""
-	m := deskScreen(t, Options{Save: func(s, _ string) error { saved = s; return nil }}, 120, 30)
+	m := deskScreen(t, Options{Save: func(s, _ string, _ bool) error { saved = s; return nil }}, 120, 30)
 	m = pressDesk(m, "t")
 	if m.layout != MapLayout || saved != MapLayout {
 		t.Errorf("theme %q, saved %q", m.layout, saved)

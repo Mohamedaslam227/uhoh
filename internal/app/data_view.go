@@ -95,13 +95,7 @@ func (m Model) dataTabs() string {
 	}
 	line := " "
 	if len(v.levels) == 1 {
-		for i, name := range v.session.Tabs() {
-			style := t.muted
-			if i == v.tab {
-				style = t.badge
-			}
-			line += style.Render(" "+name+" ") + " "
-		}
+		line += m.tabBar(v.session.Tabs(), v.tab, m.width-4)
 	} else {
 		line += " " + t.muted.Render(v.session.Tabs()[v.tab])
 		for i, level := range v.levels[1:] {
@@ -122,6 +116,46 @@ func (m Model) dataTabs() string {
 			text += "▏"
 		}
 		line += "  " + t.key.Render(oneLine(text))
+	}
+	return line
+}
+
+// tabBar shows the tabs around the open one. Arrows say that there are more.
+func (m Model) tabBar(names []string, open, width int) string {
+	t := m.theme
+	room := func(from, to int) int {
+		n := 0
+		for _, name := range names[from:to] {
+			n += ansi.StringWidth(name) + 3
+		}
+		if from > 0 {
+			n += 2
+		}
+		if to < len(names) {
+			n += 2
+		}
+		return n
+	}
+	from, to := 0, len(names)
+	for to > open+1 && room(from, to) > width {
+		to--
+	}
+	for from < open && room(from, to) > width {
+		from++
+	}
+	line := ""
+	if from > 0 {
+		line = t.muted.Render("‹ ")
+	}
+	for i := from; i < to; i++ {
+		style := t.muted
+		if i == open {
+			style = t.badge
+		}
+		line += style.Render(" "+names[i]+" ") + " "
+	}
+	if to < len(names) {
+		line += t.muted.Render("› ")
 	}
 	return line
 }

@@ -57,11 +57,15 @@ type Options struct {
 	Layout    string // how the screen is arranged, or "" for the standard one
 	Colours   string // the name of a theme, or "" for the standard one
 	Themes    []theme.Theme
+	ReadOnly  bool // nothing in the cluster can be changed
+	Quiet     bool // no sound when something starts to fail
 
 	Contexts []string                     // clusters you can switch to
 	Connect  func(string) (Source, error) // opens one of them
-	// Save remembers the layout and the colours for next time.
-	Save func(layout, colours string) error
+	// Save remembers what you chose for next time.
+	Save func(layout, colours string, quiet bool) error
+	// History keeps what you change. It may be nil.
+	History History
 
 	// OpenTool replaces how databases are opened, for tests and the demo.
 	OpenTool func(context.Context, classify.Kind, tool.DialFunc, tool.Login) (tool.Session, error)
@@ -90,7 +94,10 @@ type Model struct {
 	desk   desk
 	picker picker
 	logs   *logView // the log page, or nil
-	logSeq int
+	paper  *paper   // a page to read, or nil
+
+	paperSeq int // grows with each one, so late answers are ignored
+	logSeq   int
 
 	change    *changeView // a change that waits for y, or nil
 	changeSeq int
@@ -102,6 +109,8 @@ type Model struct {
 	logins  map[string]tool.Login // that worked, until you quit. Never saved.
 	help    bool
 	notice  string // a message for the user, until the next key
+	alerts  alerts
+	quiet   bool
 
 	page      page
 	namespace string         // the open namespace
@@ -155,12 +164,15 @@ type watchEnded struct {
 
 func New(ctx context.Context, source Source, opts Options) Model {
 	parent := ctx
+	if _, already := source.(readOnly); opts.ReadOnly && !already {
+		source = readOnly{source}
+	}
 	ctx, cancel := context.WithCancel(parent)
 	m := Model{
 		parent: parent, ctx: ctx, cancel: cancel, source: source, opts: opts,
 		updates: make(chan kubernetes.PodUpdate),
 		loading: true, watching: true,
-		dark: true, layout: layoutNamed(opts.Layout).name, logins: map[string]tool.Login{},
+		dark: true, layout: layoutNamed(opts.Layout).name, quiet: opts.Quiet, logins: map[string]tool.Login{},
 	}
 	m.useTheme(opts.Colours)
 	m.desk.namespace = opts.Namespace
@@ -228,7 +240,10 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil // from the cluster we just left
 		}
 		m.showPods(podsLoaded{pods: msg.Pods, err: msg.Err, at: time.Now()})
-		return m, m.nextUpdate()
+		if msg.Err != nil {
+			return m, m.nextUpdate()
+		}
+		return m, tea.Batch(m.nextUpdate(), m.alert(msg.Pods, time.Now()))
 	case watchEnded:
 		if m.ctx.Err() != nil || msg.session != m.session {
 			return m, nil // we are quitting, or left that cluster
@@ -239,6 +254,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case podsLoaded:
 		if msg.session == m.session {
 			m.showPods(msg)
+			if msg.err == nil {
+				return m, m.alert(msg.pods, msg.at)
+			}
 		}
 	case tableLoaded:
 		return m, m.showTable(msg)
@@ -256,11 +274,16 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.showDetail(msg)
 	case clusterOpened:
 		return m.enterCluster(msg)
-	case logOpened, logTick, logFound:
+	case logOpened, logTick, logFound, logCounted, logSaved:
 		return m, m.updateLogs(msg)
 	case dataFound, dataConnected, dataLoaded, dataTick:
 		return m, m.updateData(msg)
 	case tea.PasteMsg:
+		if v := m.logs; v != nil && v.typing {
+			text := textInput{v.query}
+			text.paste(msg.Content)
+			return m, v.setQuery(text.text)
+		}
 		m.handlePaste(msg.Content)
 	case then, previewed, applied:
 		return m, m.updateChange(msg)
@@ -270,6 +293,12 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	case notice:
 		m.notice = string(msg)
+	case reportReady:
+		m.showReport(msg)
+	case paperSaved:
+		m.savedPaper(msg)
+	case historyLoaded:
+		m.showHistory(msg)
 	case tea.KeyPressMsg:
 		return m.handleKey(msg)
 	}

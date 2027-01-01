@@ -24,6 +24,8 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, m.handlePickerKey(msg)
 	case m.logs != nil:
 		return m, m.handleLogKey(msg)
+	case m.paper != nil:
+		return m, m.handlePaperKey(msg)
 	case m.change != nil:
 		return m, m.handleChangeKey(msg)
 	case m.data != nil:

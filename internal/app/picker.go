@@ -47,6 +47,8 @@ func (m *Model) pickAnything() {
 	}
 	all = append(all, choice{"action", "Switch layout", func(m *Model) tea.Cmd { return m.switchLayout() }})
 	all = append(all, choice{"action", "Choose colours", func(m *Model) tea.Cmd { m.pickColours(); return nil }})
+	all = append(all, m.alertChoice())
+	all = append(all, choice{"view", "History: what you did with uhoh", func(m *Model) tea.Cmd { return m.openHistory() }})
 	all = append(all, m.forwardChoices()...)
 	all = append(all, m.namespaceChoices()...)
 	all = append(all, m.clusterChoices()...)
@@ -85,7 +87,8 @@ func (m *Model) namespaceChoices() []choice {
 	use := func(name string) func(*Model) tea.Cmd {
 		return func(m *Model) tea.Cmd {
 			m.desk.namespace = name
-			m.desk.changes, m.desk.changesAt = nil, time.Time{} // of the other namespace
+			m.desk.changes, m.desk.changesAt, m.desk.versions = nil, time.Time{}, versions{} // of the other namespace
+			m.desk.unanswered, m.desk.stuck, m.desk.crons, m.desk.cronsAt = nil, nil, nil, time.Time{}
 			return m.goTo(m.desk.place)
 		}
 	}
@@ -182,10 +185,11 @@ func (m Model) enterCluster(msg clusterOpened) (tea.Model, tea.Cmd) {
 	m.cancel() // stops everything that belongs to the old cluster
 
 	opts := m.opts
-	opts.Cluster, opts.Context, opts.Namespace, opts.Layout, opts.Colours = msg.name, msg.name, "", m.layout, m.colours
+	opts.Cluster, opts.Context, opts.Namespace, opts.Layout, opts.Colours, opts.Quiet = msg.name, msg.name, "", m.layout, m.colours, m.quiet
 	next := New(m.parent, msg.source, opts)
 	next.session = m.session + 1
 	next.logins, next.dataSeq, next.logSeq, next.changeSeq = m.logins, m.dataSeq, m.logSeq, m.changeSeq
+	next.paperSeq = m.paperSeq
 	next.width, next.height, next.dark, next.theme = m.width, m.height, m.dark, m.theme
 	return next, next.Init()
 }

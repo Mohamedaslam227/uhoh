@@ -60,6 +60,9 @@ func (c *Cluster) AllResources(ctx context.Context) ([]Resource, error) {
 
 const mostChanges = 500
 
+// FirstVersion is the oldest version that the cluster still knows.
+const FirstVersion = "first kept version"
+
 // worthTelling are events about a change, not about daily work.
 var worthTelling = map[string]string{
 	"SuccessfulRescale": "scaled", "NodeNotReady": "node lost", "NodeReady": "node back", "Evicted": "evicted", "OOMKilling": "out of memory",
@@ -96,11 +99,12 @@ func (c *Cluster) changes(ctx context.Context, namespace string) (Table, error) 
 			what, details := "new version", "settings changed, same image"
 			switch {
 			case i == 0:
-				what, details = "first kept version", imageOf(r)
+				what, details = FirstVersion, imageOf(r)
 			case imageOf(r) != imageOf(versions[i-1]):
 				details = shortImages(imageOf(versions[i-1])) + " → " + shortImages(imageOf(r))
 			}
 			add(r.Namespace, r.Owner, what, details, r.Created)
+			table.Rows[len(table.Rows)-1].Labels = map[string]string{VersionLabel: r.Name}
 		}
 	}
 

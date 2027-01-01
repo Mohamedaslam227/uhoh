@@ -78,10 +78,15 @@ func (m Model) logHeadline() string {
 func (m Model) logInfo() string {
 	t, v := m.theme, m.logs
 	var parts []string
-	if v.problems && v.query == "" && !v.typing {
+	if v.alike.open {
+		parts = append(parts, t.key.Render("similar lines")+" "+t.muted.Render(v.alikeInfo()))
+	} else if v.only != nil {
+		parts = append(parts, t.key.Render("only lines like “"+cut(v.only.text, max(20, m.width/3))+"”")+" "+t.muted.Render(v.matchCount()))
+	}
+	if v.problems && v.query == "" && !v.typing && !v.alike.open {
 		parts = append(parts, t.key.Render("only errors and warnings")+" "+t.muted.Render(v.matchCount()))
 	}
-	if v.typing || v.query != "" {
+	if (v.typing || v.query != "") && !v.alike.open {
 		text := "/" + v.query
 		if v.typing {
 			text += "▏"
@@ -101,11 +106,12 @@ func (m Model) logInfo() string {
 	if v.next == 0 {
 		return "  " + strings.Join(parts, "   ")
 	}
+	showCounts := !v.problems && v.only == nil && !v.alike.open // those show their own
 	counts := v.feed.counts()
-	if n := counts[logline.Error]; n > 0 && !v.problems {
+	if n := counts[logline.Error]; n > 0 && showCounts {
 		parts = append(parts, t.health[broken].Render(plural(n, "error")))
 	}
-	if n := counts[logline.Warn]; n > 0 && !v.problems {
+	if n := counts[logline.Warn]; n > 0 && showCounts {
 		parts = append(parts, t.health[warning].Render(plural(n, "warning")))
 	}
 	saved := plural(v.next-v.first, "line")
@@ -129,7 +135,7 @@ func (m Model) logInfo() string {
 func (v *logView) matchCount() string {
 	total := len(v.matches)
 	words := plural(total, "matching line")
-	if v.problems && v.query == "" {
+	if (v.problems || v.only != nil) && v.query == "" {
 		words = plural(total, "line")
 	}
 	if i, ok := slices.BinarySearch(v.matches, v.match); ok {
@@ -155,6 +161,9 @@ func (m Model) logBody() []string {
 		return []string{"  " + t.muted.Render("Opening…")}
 	case v.next == v.first:
 		return []string{"  " + t.muted.Render("Reading the last lines… If this stays empty, the container has not written anything yet.")}
+	}
+	if v.alike.open {
+		return m.drawAlike()
 	}
 	rows := m.logRows()
 	if len(rows) == 0 {
@@ -240,9 +249,7 @@ func (m Model) logText(line logstore.Line, quiet bool) string {
 		strings.Contains(logstore.Fold(text), folded) {
 		return start + m.colourLog(text, t.text) // what you look for is in a part we would hide
 	}
-	style := map[logline.Level]lipgloss.Style{
-		logline.Error: t.health[broken], logline.Warn: t.health[warning], logline.Info: t.key.Bold(false), logline.Debug: t.muted, logline.Unknown: t.text,
-	}[parsed.Level]
+	style := m.levelStyle(parsed.Level)
 	if v.feed != nil && v.feed.hasLevels() {
 		start += style.Render(fit(parsed.Level.String(), 5)) + " "
 	}
@@ -327,6 +334,9 @@ func (m Model) logKeys() [][2]string {
 	if v.store == nil {
 		return [][2]string{{"esc", "back"}, {"q", "quit"}}
 	}
+	if v.alike.open {
+		return m.alikeKeys()
+	}
 	keys := [][2]string{{"↑↓", "scroll"}, {"/", "find"}}
 	if v.query != "" {
 		keys = append(keys, [2]string{"n", "older match"}, [2]string{"N", "newer match"})
@@ -339,7 +349,7 @@ func (m Model) logKeys() [][2]string {
 	if v.paused {
 		keys = append(keys, [2]string{"end", "live"})
 	}
-	keys = append(keys, onOff(v.problems, "e", "only errors", "all lines"), onOff(v.wrap, "w", "whole lines", "one row each"), onOff(v.raw, "v", "original", "readable"))
+	keys = append(keys, onOff(v.problems, "e", "only errors", "all lines"), [2]string{"s", "similar"}, onOff(v.wrap, "w", "whole lines", "one row each"), onOff(v.raw, "v", "original", "readable"))
 	if !v.isApp() {
 		keys = append(keys, onOff(v.previous, "p", "before restart", "now"))
 	}

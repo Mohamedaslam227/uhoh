@@ -104,6 +104,8 @@ such as `uhoh | grep checkout`, it prints the pods as text.
   the rest behind them in grey. `v` shows the original line.
 - `/` finds a word without hiding the other lines, `e` shows only errors and warnings, and `p`
   shows the log from before the last restart.
+- `s` puts similar lines together and counts them, such as `order # failed: connection refused`,
+  812 times, with the first and the last time. `enter` shows just those lines.
 - Press `l` on a Deployment, Service or Job to read all its pods as one log.
 
 ### Opens your databases

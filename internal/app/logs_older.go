@@ -108,7 +108,7 @@ func (v *logView) swap() tea.Cmd {
 		v.match = match + moved
 	}
 	v.jump = jump
-	return search
+	return tea.Batch(search, v.countAgain())
 }
 
 // arrived remembers how fast lines come, so the screen can show it.

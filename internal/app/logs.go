@@ -59,9 +59,12 @@ type logView struct {
 	match     int   // the line we jumped to, or -1
 	jump      bool  // go to the newest match when the search is done
 
-	onlyMatches bool // hide lines that are not near a match
-	around      int  // how many lines near a match are shown too
-	problems    bool // errors and warnings are the matches
+	onlyMatches bool     // hide lines that are not near a match
+	around      int      // how many lines near a match are shown too
+	problems    bool     // errors and warnings are the matches
+	only        *logKind // these similar lines are the matches
+
+	alike alikeList
 }
 
 // logStream is one connection and the lines it saved.
@@ -284,7 +287,9 @@ func (m *Model) updateLogs(msg tea.Msg) tea.Cmd {
 			lines, err := v.store.Lines(0, 1)
 			v.dated = err == nil && len(lines) == 1 && !sameDay(lines[0].Time, time.Now())
 		}
-		return tea.Batch(nextLogTick(v.seq, logRefresh), loading, v.search())
+		return tea.Batch(nextLogTick(v.seq, logRefresh), loading, v.search(), v.count())
+	case logCounted:
+		return m.addCounts(msg)
 	case logFound:
 		if msg.seq != v.seq || msg.findSeq != v.findSeq {
 			return nil
@@ -322,9 +327,17 @@ func (v *logView) search() tea.Cmd {
 		return nil
 	}
 	v.searching = true
-	store, text, from, problems := v.store, logstore.Fold(v.query), v.searched, v.problems
+	store, text, from, problems, only := v.store, logstore.Fold(v.query), v.searched, v.problems, v.only
 	msg := logFound{seq: v.seq, findSeq: v.findSeq}
 	return func() tea.Msg {
+		if only != nil {
+			msg.next, msg.err = readSteps(store, from, func(number int, line logstore.Line) {
+				if kindOf(line.Text) == *only && strings.Contains(logstore.Fold(line.Text), text) {
+					msg.matches = append(msg.matches, number)
+				}
+			})
+			return msg
+		}
 		if !problems {
 			msg.matches, msg.next, msg.err = store.Find(text, from, findStep)
 			return msg
@@ -343,7 +356,7 @@ func (v *logView) setQuery(query string) tea.Cmd {
 	return v.restartSearch()
 }
 
-func (v *logView) isFiltering() bool { return v.query != "" || v.problems }
+func (v *logView) isFiltering() bool { return v.query != "" || v.problems || v.only != nil }
 
 func (v *logView) restartSearch() tea.Cmd {
 	v.findSeq++
@@ -419,6 +432,9 @@ func (m *Model) scrollLogs(top int) {
 
 func (m *Model) handleLogKey(msg tea.KeyPressMsg) tea.Cmd {
 	v, key := m.logs, msg.String()
+	if v.alike.open {
+		return m.handleAlikeKey(key)
+	}
 	if v.typing {
 		switch {
 		case key == "enter":
@@ -446,6 +462,9 @@ func (m *Model) handleLogKey(msg tea.KeyPressMsg) tea.Cmd {
 		}
 		if v.problems {
 			return m.toggleProblems()
+		}
+		if v.only != nil { // back to the list you came from
+			return tea.Batch(v.showOnly(nil), m.openAlike())
 		}
 		v.stop()
 		m.logs = nil
@@ -495,6 +514,8 @@ func (m *Model) handleLogKey(msg tea.KeyPressMsg) tea.Cmd {
 		return m.loadOlder()
 	case "e":
 		return m.toggleProblems()
+	case "s":
+		return m.openAlike()
 	case "w":
 		v.wrap, v.left = !v.wrap, 0
 	case "v":

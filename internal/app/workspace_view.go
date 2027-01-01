@@ -191,7 +191,7 @@ func (m Model) drawTable(width, height int) []string {
 			switch columns[j] {
 			case "NAME", "LAST SEEN", "WHAT", "OBJECT":
 				style = t.text
-			case "STATUS", "READY", "PODS READY", "TYPE", "PORT", "REASON", "ADVICE", "WHAT CAN GO WRONG", "WHAT IT MAY DO":
+			case "STATUS", "READY", "PODS READY", "ROLLOUT", "TYPE", "PORT", "REASON", "ADVICE", "WHAT CAN GO WRONG", "WHAT IT MAY DO":
 				style = m.stateStyle(r.health)
 				if (columns[j] == "TYPE" || columns[j] == "PORT") && r.kind != classify.App {
 					style = t.kind[r.kind]
@@ -249,7 +249,10 @@ func (m Model) drawOverview(width, height int) []string {
 	}
 	lines = append(lines, m.podSummary(), m.nodeSummary())
 	if len(d.unanswered) > 0 {
-		lines = append(lines, m.serviceSummary())
+		lines = append(lines, m.brokenSummary("Services", "no ready pods", d.unanswered))
+	}
+	if len(d.stuck) > 0 {
+		lines = append(lines, m.brokenSummary("Rollouts", "stuck", m.stuckNames()))
 	}
 	lines = append(lines, "")
 
@@ -422,15 +425,29 @@ func (m Model) nodeSummary() string {
 	return line
 }
 
-// serviceSummary names the Services that nobody answers.
-func (m Model) serviceSummary() string {
-	names := m.desk.unanswered
+// stuckNames are the stuck Deployments, with what is wrong with their pods.
+func (m Model) stuckNames() []string {
+	names := slices.Clone(m.desk.stuck)
+	for i, full := range names {
+		namespace, name, _ := strings.Cut(full, "/")
+		for _, p := range m.pods[namespace] { // the worst is first
+			if p.Owner == "Deployment/"+name && healthOf(p) != healthy {
+				names[i] += " (" + describe(p) + ")"
+				break
+			}
+		}
+	}
+	return names
+}
+
+// brokenSummary names a few things of one kind that are broken.
+func (m Model) brokenSummary(kind, what string, names []string) string {
 	const most = 2
 	words := strings.Join(names[:min(most, len(names))], ", ")
 	if more := len(names) - most; more > 0 {
 		words += fmt.Sprintf(" and %d more", more)
 	}
-	return "  " + fit("Services", labelWidth) + m.theme.health[broken].Render("✗ no ready pods: ") + words
+	return "  " + fit(kind, labelWidth) + m.theme.health[broken].Render("✗ "+what+": ") + words
 }
 
 // topPods returns exactly 6 lines: a heading and the 5 biggest pods.

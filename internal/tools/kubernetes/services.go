@@ -125,30 +125,41 @@ func WithPodsReady(t Table, behind map[string]Behind) Table {
 		return "-"
 	}
 
-	const at = 1 // behind the name
-	if len(t.Columns) < at {
-		return t
-	}
-	added := Table{Columns: slices.Insert(slices.Clone(t.Columns), at, Column{Name: PodsReadyColumn})}
-	for _, row := range t.Rows {
-		if len(row.Cells) >= at {
-			row.Cells = slices.Insert(slices.Clone(row.Cells), at, words(row))
-		}
-		added.Rows = append(added.Rows, row)
-	}
-	urgency := func(row Row) int {
-		switch value := cell(row, at); {
-		case strings.HasPrefix(value, "0/"):
+	return withColumn(t, 1, PodsReadyColumn, words, func(value string) int {
+		switch ready, total, isPair := strings.Cut(value, "/"); {
+		case isPair && ready == "0":
 			return 0
 		case value == NoPods:
 			return 1
-		default:
-			if ready, total, isPair := strings.Cut(value, "/"); isPair && ready != total {
-				return 2
-			}
+		case isPair && ready != total:
+			return 2
 		}
 		return 3
+	})
+}
+
+// withColumn adds a column, and sorts the rows by how urgent its value is.
+func withColumn(t Table, at int, name string, value func(Row) string, urgency func(string) int) Table {
+	if len(t.Columns) < at {
+		return t
 	}
-	slices.SortStableFunc(added.Rows, func(a, b Row) int { return urgency(a) - urgency(b) })
+	type item struct {
+		row     Row
+		urgency int
+	}
+	var items []item
+	for _, row := range t.Rows {
+		v := value(row)
+		if len(row.Cells) >= at {
+			row.Cells = slices.Insert(slices.Clone(row.Cells), at, v)
+		}
+		items = append(items, item{row, urgency(v)})
+	}
+	slices.SortStableFunc(items, func(a, b item) int { return a.urgency - b.urgency })
+
+	added := Table{Columns: slices.Insert(slices.Clone(t.Columns), at, Column{Name: name})}
+	for _, i := range items {
+		added.Rows = append(added.Rows, i.row)
+	}
 	return added
 }

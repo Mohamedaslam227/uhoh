@@ -54,7 +54,7 @@ func (c *Cluster) List(ctx context.Context, r kubernetes.Resource, namespace str
 		return t, nil
 	}
 
-	seen, behind := map[string]bool{}, map[string]kubernetes.Behind{}
+	seen, behind, rollouts := map[string]bool{}, map[string]kubernetes.Behind{}, map[string]kubernetes.Rollout{}
 	for i, w := range workloads {
 		created := c.started.Add(-age(i))
 		old := c.age(created)
@@ -65,6 +65,11 @@ func (c *Cluster) List(ctx context.Context, r kubernetes.Resource, namespace str
 				ready--
 			}
 			add(w.namespace, w.name, created, w.name, fmt.Sprintf("%d/%d", ready, w.pods), old)
+			rollout := kubernetes.Rollout{State: "done"}
+			if w.state != "" && w.state != "CrashLoopBackOff" { // the crashing one worked at first
+				rollout = kubernetes.Rollout{State: fmt.Sprintf("%s at 1/%d", kubernetes.StuckRollout, w.pods), Problem: "ReplicaSet \"" + w.name + "-7c9fd\" has timed out progressing."}
+			}
+			rollouts[w.namespace+"/"+w.name] = rollout
 		case "services":
 			add(w.namespace, w.name, created, w.name, "ClusterIP", fmt.Sprintf("192.0.2.%d", i+10), "80/TCP", old, "app="+w.name)
 			b := kubernetes.Behind{Ready: w.pods, Total: w.pods}
@@ -93,6 +98,9 @@ func (c *Cluster) List(ctx context.Context, r kubernetes.Resource, namespace str
 		created := c.started.Add(-3000 * time.Hour)
 		add("shop", "old-web", created, "old-web", "ClusterIP", "192.0.2.99", "80/TCP", c.age(created), "app=old-web")
 		t = kubernetes.WithPodsReady(t, behind)
+	}
+	if len(rollouts) > 0 {
+		t = kubernetes.WithRollouts(t, rollouts)
 	}
 	return t, nil
 }

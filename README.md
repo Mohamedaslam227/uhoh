@@ -85,6 +85,8 @@ such as `uhoh | grep checkout`, it prints the pods as text.
 - **Check-up:** settings that can cause trouble later: no memory limit, no health check, only one
   copy, or an image without a fixed version.
 - **Services nobody answers:** Services without a ready pod stand on top, and on the overview.
+- **Stuck rollouts:** new versions that don't start, with the reason, also while the old pods still
+  work.
 - **Security:** pods that control their node, open its files or network, or run as root.
 - **Many clusters:** press `c` to switch. Your kubeconfig stays as it is.
 

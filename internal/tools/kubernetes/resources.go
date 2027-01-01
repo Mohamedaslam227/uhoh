@@ -89,6 +89,10 @@ func (c *Cluster) List(ctx context.Context, r Resource, namespace string) (Table
 		if r.Path == Services.Path { // Knative has "services" too
 			return c.services(ctx, namespace)
 		}
+	case "deployments", "statefulsets", "daemonsets":
+		if r.Path == Deployments.Path {
+			return c.withRollouts(ctx, r, namespace)
+		}
 	}
 	return c.list(ctx, r, namespace, "")
 }

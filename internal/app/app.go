@@ -256,7 +256,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.showDetail(msg)
 	case clusterOpened:
 		return m.enterCluster(msg)
-	case logOpened, logTick, logFound, logCounted:
+	case logOpened, logTick, logFound, logCounted, logSaved:
 		return m, m.updateLogs(msg)
 	case dataFound, dataConnected, dataLoaded, dataTick:
 		return m, m.updateData(msg)

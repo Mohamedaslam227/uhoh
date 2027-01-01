@@ -414,6 +414,8 @@ func (m *Model) handlePaste(text string) {
 	switch {
 	case m.change != nil && m.change.ask != "":
 		m.change.input.paste(text)
+	case m.logs != nil && m.logs.save.asking:
+		m.logs.save.path.paste(text)
 	case v == nil:
 	case v.form != nil && !v.connecting:
 		v.form.fields[v.form.at].paste(text)

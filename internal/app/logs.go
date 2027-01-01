@@ -65,6 +65,7 @@ type logView struct {
 	only        *logKind // these similar lines are the matches
 
 	alike alikeList
+	save  logSave
 }
 
 // logStream is one connection and the lines it saved.
@@ -288,6 +289,8 @@ func (m *Model) updateLogs(msg tea.Msg) tea.Cmd {
 			v.dated = err == nil && len(lines) == 1 && !sameDay(lines[0].Time, time.Now())
 		}
 		return tea.Batch(nextLogTick(v.seq, logRefresh), loading, v.search(), v.count())
+	case logSaved:
+		m.savedLog(msg)
 	case logCounted:
 		return m.addCounts(msg)
 	case logFound:
@@ -432,6 +435,13 @@ func (m *Model) scrollLogs(top int) {
 
 func (m *Model) handleLogKey(msg tea.KeyPressMsg) tea.Cmd {
 	v, key := m.logs, msg.String()
+	switch {
+	case v.save.asking:
+		return m.handleSaveKey(msg)
+	case v.save.running && !v.typing && slices.Contains([]string{"q", "esc", "x", "p"}, key):
+		m.notice = "still saving, one moment" // these would end the log
+		return nil
+	}
 	if v.alike.open {
 		return m.handleAlikeKey(key)
 	}
@@ -516,6 +526,8 @@ func (m *Model) handleLogKey(msg tea.KeyPressMsg) tea.Cmd {
 		return m.toggleProblems()
 	case "s":
 		return m.openAlike()
+	case "S":
+		m.askSave()
 	case "w":
 		v.wrap, v.left = !v.wrap, 0
 	case "v":

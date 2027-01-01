@@ -106,6 +106,7 @@ such as `uhoh | grep checkout`, it prints the pods as text.
   shows the log from before the last restart.
 - `s` puts similar lines together and counts them, such as `order # failed: connection refused`,
   812 times, with the first and the last time. `enter` shows just those lines.
+- `S` saves the log to a file: all loaded lines, or only the ones you filtered.
 - Press `l` on a Deployment, Service or Job to read all its pods as one log.
 
 ### Opens your databases
@@ -173,7 +174,8 @@ terminals. To make your own, put a file with colours in `~/.config/uhoh/themes`.
 - Nothing is installed in your cluster, and `uhoh` sends nothing to anyone else.
 - To open Postgres without a password, it runs a small script in the pod, as `kubectl exec`
   does. You can read it: [inside.sh](internal/tools/postgres/inside.sh).
-- Logs are kept in a temporary file that only your user can read, until you leave the page.
+- Logs are kept in a temporary file that only your user can read, until you leave the page. A log
+  you save yourself with `S` stays, and may contain whatever your app wrote.
 
 Did you find a safety problem? Please [report it privately](SECURITY.md).
 

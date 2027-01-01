@@ -22,6 +22,9 @@ const (
 // updateOlder runs at every tick.
 func (m *Model) updateOlder() tea.Cmd {
 	v := m.logs
+	if v.save.running {
+		return nil // the old lines go away when the new ones take their place
+	}
 	if v.older != nil {
 		return v.swap()
 	}

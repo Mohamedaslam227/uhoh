@@ -77,6 +77,9 @@ func (m Model) logHeadline() string {
 // logInfo shows the find text, a problem with the stream, or how much is saved.
 func (m Model) logInfo() string {
 	t, v := m.theme, m.logs
+	if v.save.asking {
+		return m.saveInfo()
+	}
 	var parts []string
 	if v.alike.open {
 		parts = append(parts, t.key.Render("similar lines")+" "+t.muted.Render(v.alikeInfo()))
@@ -328,6 +331,9 @@ func onOff(on bool, key, turnOn, turnOff string) [2]string {
 
 func (m Model) logKeys() [][2]string {
 	v := m.logs
+	if v.save.asking {
+		return [][2]string{{"type", "where to save"}, {"enter", "save"}, {"ctrl+u", "clear"}, {"esc", "cancel"}}
+	}
 	if v.typing {
 		return [][2]string{{"type", "to find"}, {"enter", "newest match"}, {"esc", "clear"}}
 	}
@@ -349,18 +355,22 @@ func (m Model) logKeys() [][2]string {
 	if v.paused {
 		keys = append(keys, [2]string{"end", "live"})
 	}
-	keys = append(keys, onOff(v.problems, "e", "only errors", "all lines"), [2]string{"s", "similar"}, onOff(v.wrap, "w", "whole lines", "one row each"), onOff(v.raw, "v", "original", "readable"))
+	keys = append(keys, onOff(v.problems, "e", "only errors", "all lines"), [2]string{"s", "similar"}, [2]string{"S", "save"})
+	if v.query != "" {
+		keys = append(keys, [2]string{"esc", "clear"})
+	} else {
+		keys = append(keys, [2]string{"esc", "back"}, [2]string{"q", "quit"})
+	}
+	// A narrow window cuts the line off, so what you need least comes last.
+	keys = append(keys, onOff(v.wrap, "w", "whole lines", "one row each"), onOff(v.raw, "v", "original", "readable"))
+	if len(v.containers) > 1 {
+		keys = append(keys, [2]string{"x", "next container"})
+	}
 	if !v.isApp() {
 		keys = append(keys, onOff(v.previous, "p", "before restart", "now"))
 	}
 	if !v.wrap {
 		keys = append(keys, [2]string{"←→", "sideways"})
 	}
-	if len(v.containers) > 1 {
-		keys = append(keys, [2]string{"x", "next container"})
-	}
-	if v.query != "" {
-		return append(keys, [2]string{"esc", "clear"})
-	}
-	return append(keys, [2]string{"esc", "back"}, [2]string{"q", "quit"})
+	return keys
 }

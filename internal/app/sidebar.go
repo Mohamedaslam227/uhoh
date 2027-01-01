@@ -20,13 +20,21 @@ func (g sidebarGroup) has(place int) bool { return place >= g.first && place < g
 
 func sidebarGroups() []sidebarGroup {
 	var groups []sidebarGroup
-	for i, r := range kubernetes.Resources {
-		if len(groups) == 0 || groups[len(groups)-1].title != r.Group {
-			groups = append(groups, sidebarGroup{title: r.Group, first: i + 1})
+	place := overviewPlace
+	add := func(title string) {
+		place++
+		if len(groups) == 0 || groups[len(groups)-1].title != title {
+			groups = append(groups, sidebarGroup{title: title, first: place})
 		}
 		groups[len(groups)-1].size++
 	}
-	return append(groups, sidebarGroup{"Data", len(kubernetes.Resources) + 1, len(podViews())})
+	for _, r := range kubernetes.Resources {
+		add(r.Group)
+	}
+	for _, v := range podViews() {
+		add(v.group)
+	}
+	return groups
 }
 
 // openGroups says which groups fit in the height. The one with the cursor is always
@@ -59,11 +67,15 @@ func (m Model) sidebar() []string {
 		if place == d.sidebarCursor {
 			cursorLine = len(lines)
 		}
+		indent := "  " // under its heading
+		if place == overviewPlace {
+			indent = ""
+		}
 		style := t.text
 		if place == d.place {
 			style = t.key
 		}
-		lines = append(lines, line{m.row(sidebarWidth, d.onSidebar && place == d.sidebarCursor, []cell{{style, names[place]}}), 1})
+		lines = append(lines, line{m.row(sidebarWidth, d.onSidebar && place == d.sidebarCursor, []cell{{style, indent + names[place]}}), 1})
 	}
 
 	groups := sidebarGroups()
@@ -73,14 +85,14 @@ func (m Model) sidebar() []string {
 	for i, g := range groups {
 		title := strings.ToUpper(g.title)
 		if !open[i] {
-			count := fmt.Sprint(g.size)
-			lines = append(lines, line{t.muted.Render(fit("▸ "+title, sidebarWidth-ansi.StringWidth(count)) + count), g.size})
+			count := fmt.Sprint(" ", g.size)
+			lines = append(lines, line{t.muted.Render(ruled("▸ "+title, sidebarWidth-ansi.StringWidth(count)) + count), g.size})
 			continue
 		}
 		if airy {
 			lines = append(lines, line{})
 		}
-		lines = append(lines, line{"  " + t.muted.Render(title), 0})
+		lines = append(lines, line{t.muted.Render(ruled("  "+title, sidebarWidth)), 0})
 		for place := g.first; place < g.first+g.size; place++ {
 			entry(place)
 		}
@@ -109,6 +121,15 @@ func (m Model) sidebar() []string {
 		}
 	}
 	return shown
+}
+
+// ruled puts a line behind a heading, so you see where a new part starts.
+func ruled(heading string, width int) string {
+	rest := width - ansi.StringWidth(heading) - 1
+	if rest < 1 {
+		return fit(heading, width)
+	}
+	return heading + " " + strings.Repeat("─", rest)
 }
 
 // groupAfter is the first place of the next group, or the last place of all.

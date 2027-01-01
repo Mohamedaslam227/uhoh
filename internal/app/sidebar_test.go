@@ -21,7 +21,7 @@ func TestSidebarFits(t *testing.T) {
 			if len(lines) > m.bodyRows() {
 				t.Fatalf("height %d: %d lines for %d rows", height, len(lines), m.bodyRows())
 			}
-			if !strings.Contains(all, "▌ "+name) {
+			if !strings.Contains(all, "▌ "+name) && !strings.Contains(all, "▌   "+name) {
 				t.Errorf("height %d: the cursor on %s is not visible:\n%s", height, name, all)
 			}
 			for _, l := range lines {
@@ -53,10 +53,10 @@ func TestSidebarFolds(t *testing.T) {
 	}
 
 	// Short: a group opens when you reach it, and every heading stays visible.
-	m = pressDesk(deskScreen(t, Options{}, 120, 20), "left", "home")
-	want(t, m, "Pods", "▸ DATA", "▸ CLUSTER")
+	m = pressDesk(deskScreen(t, Options{}, 120, 21), "left", "home")
+	want(t, m, "Pods", "▸ DATA", "▸ CLUSTER", "▸ ADVICE")
 	m = pressDesk(m, "end")
-	want(t, m, "Security", "Databases", "▸ WORKLOADS", "pgup/pgdn group")
+	want(t, m, "ADVICE ─", "Security", "Right-sizing", "▸ WORKLOADS ─", "pgup/pgdn group")
 }
 
 func TestSidebarJumpsBetweenGroups(t *testing.T) {

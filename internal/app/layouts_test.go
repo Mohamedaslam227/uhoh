@@ -65,6 +65,9 @@ func placeOf(title string) int { return slices.Index(places(), title) }
 // Every pod view, also yours, needs a cell for each column.
 func TestPodViews(t *testing.T) {
 	for _, v := range podViews() {
+		if v.group == "" {
+			t.Errorf("%s needs a group in the sidebar", v.title)
+		}
 		m := New(t.Context(), deskCluster{}, Options{Cluster: "test"})
 		m = send(m, tea.WindowSizeMsg{Width: 160, Height: 30})
 		db := pod("data", "db-0", "Running")

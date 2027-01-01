@@ -11,7 +11,7 @@ with one row for each pod, or for each group of pods. To add one, write a functi
 rows, and add it to `podViews` in [views.go](../internal/app/views.go):
 
 ```go
-{title: "Restarting", columns: podColumns, rows: Model.restartingRows, command: "kubectl get pods", podTable: true},
+{group: "Advice", title: "Restarting", columns: podColumns, rows: Model.restartingRows, command: "kubectl get pods", podTable: true},
 ```
 
 ```go
@@ -22,7 +22,7 @@ func (m Model) restartingRows() []deskRow {
 }
 ```
 
-Finding, opening, logs, actions and `:` then work by themselves.
+`group` is the heading in the sidebar. Finding, opening, logs, actions and `:` then work by themselves.
 [sizing.go](../internal/app/sizing.go) shows a page with its own columns.
 
 If you need something the cluster knows but `uhoh` doesn't read yet, add a method to `Source` in

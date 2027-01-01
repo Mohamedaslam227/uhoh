@@ -29,7 +29,7 @@ func (s *session) Title() string     { return "demo " + s.kind }
 func (s *session) Login() tool.Login { return s.login }
 func (s *session) Tabs() []string {
 	if s.kind == "postgres" {
-		return []string{"Overview", "Tables", "Unused indexes"}
+		return []string{"Overview", "Tables", "Unused indexes", "Replicas"}
 	}
 	return []string{"Overview", "Tables"}
 }
@@ -53,6 +53,8 @@ func (s *session) Load(_ context.Context, r tool.Request) (tool.Page, error) {
 		return rowsOf(r), nil
 	case r.Tab == "Unused indexes":
 		return unusedIndexes, nil
+	case r.Tab == "Replicas":
+		return replicas, nil
 	case r.Tab == "Tables":
 		p := tool.Page{CanOpen: true, Grid: tool.Grid{Columns: []tool.Column{{Name: "TABLE"}, {Name: "ROWS", Kind: tool.Count}, {Name: "SIZE", Kind: tool.Bytes}}}}
 		for _, t := range tables {
@@ -101,6 +103,29 @@ var unusedIndexes = tool.Page{
 			{Cells: []string{"payments_note_idx", "public.payments", fmt.Sprint(41 << 20), "180977", "", "CREATE INDEX payments_note_idx ON public.payments USING btree (note)"}},
 			{Cells: []string{"orders_created_idx", "public.orders", fmt.Sprint(19 << 20), "552609", "", "CREATE INDEX orders_created_idx ON public.orders USING btree (created)"}},
 			{Cells: []string{"customers_city_idx", "public.customers", fmt.Sprint(2 << 20), "21002", "building it failed, or is not done", "CREATE INDEX customers_city_idx ON public.customers USING btree (city)"}},
+		},
+	},
+}
+
+var replicas = tool.Page{
+	Refresh: 2 * time.Second,
+	Command: "select * from pg_stat_replication;",
+	Note:    "2 replicas, the one furthest behind is first. No time means it has caught up",
+	Above: []tool.Grid{{
+		Title:   "SLOTS, WHICH KEEP FILES ON DISK UNTIL THEY ARE READ",
+		Columns: []tool.Column{{Name: "SLOT"}, {Name: "TYPE"}, {Name: "IN USE"}, {Name: "KEEPS", Kind: tool.Bytes}},
+		Rows: []tool.Row{
+			{Cells: []string{"old_report", "logical", "no", fmt.Sprint(3 << 30)}, Warning: true},
+			{Cells: []string{"copy_1", "physical", "yes", fmt.Sprint(16 << 20)}},
+		},
+	}},
+	Grid: tool.Grid{
+		Title: "REPLICAS OF THIS SERVER",
+		Columns: []tool.Column{{Name: "NAME"}, {Name: "FROM"}, {Name: "STATE"}, {Name: "COMMIT WAITS FOR IT"},
+			{Name: "NOT SENT", Kind: tool.Bytes}, {Name: "BEHIND", Kind: tool.Bytes}, {Name: "BEHIND FOR", Kind: tool.Seconds}},
+		Rows: []tool.Row{
+			{Cells: []string{"copy-2", "192.0.2.12", "streaming", "no", fmt.Sprint(40 << 20), fmt.Sprint(310 << 20), "184"}, Warning: true},
+			{Cells: []string{"copy-1", "192.0.2.11", "streaming", "yes", "0", "0", tool.Null}},
 		},
 	},
 }

@@ -37,6 +37,8 @@ func (s *Session) Load(ctx context.Context, r tool.Request) (tool.Page, error) {
 		page, err = s.slowQueries(ctx)
 	case r.Tab == "Unused indexes":
 		page, err = s.unusedIndexes(ctx)
+	case r.Tab == "Replicas":
+		page, err = s.replicasPage(ctx)
 	case r.Tab == "Connections":
 		page, err = s.connections(ctx)
 	default:
@@ -144,7 +146,8 @@ func (s *Session) problems(ctx context.Context, used, most float64) ([]string, e
 	add(number(v[3]) > 1_000_000_000, "transaction numbers are running out (%s of 2 billion), check autovacuum", v[3])
 	add(number(v[4]) > 0, "%s replication slot without a reader, which can fill the disk", v[4])
 	add(v[5] != tool.Null, "many deleted rows not cleaned up yet: %s", v[5])
-	return found, nil
+	late, err := s.lateReplicas(ctx)
+	return append(found, late...), err
 }
 
 const (

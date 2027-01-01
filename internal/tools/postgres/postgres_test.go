@@ -86,7 +86,9 @@ func TestPostgres(t *testing.T) {
 
 	t.Run("every page loads", func(t *testing.T) {
 		for _, tab := range s.Tabs() {
-			if page := load(tool.Request{Tab: tab}); page.Text != "" && !strings.HasPrefix(page.Text, "Every index was used") {
+			page := load(tool.Request{Tab: tab})
+			alone := os.Getenv("UHOH_TEST_REPLICA") == "" && strings.HasPrefix(page.Text, "No replica reads from this server")
+			if page.Text != "" && !alone && !strings.HasPrefix(page.Text, "Every index was used") {
 				t.Errorf("%s: %s", tab, page.Text)
 			}
 		}

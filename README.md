@@ -84,6 +84,7 @@ such as `uhoh | grep checkout`, it prints the pods as text.
 - **Right-sizing:** what pods use, compared with what they ask for.
 - **Check-up:** settings that can cause trouble later: no memory limit, no health check, only one
   copy, or an image without a fixed version.
+- **Services nobody answers:** Services without a ready pod stand on top, and on the overview.
 - **Security:** pods that control their node, open its files or network, or run as root.
 - **Many clusters:** press `c` to switch. Your kubeconfig stays as it is.
 

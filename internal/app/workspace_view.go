@@ -191,7 +191,7 @@ func (m Model) drawTable(width, height int) []string {
 			switch columns[j] {
 			case "NAME", "LAST SEEN", "WHAT", "OBJECT":
 				style = t.text
-			case "STATUS", "READY", "TYPE", "PORT", "REASON", "ADVICE", "WHAT CAN GO WRONG", "WHAT IT MAY DO":
+			case "STATUS", "READY", "PODS READY", "TYPE", "PORT", "REASON", "ADVICE", "WHAT CAN GO WRONG", "WHAT IT MAY DO":
 				style = m.stateStyle(r.health)
 				if (columns[j] == "TYPE" || columns[j] == "PORT") && r.kind != classify.App {
 					style = t.kind[r.kind]
@@ -247,7 +247,11 @@ func (m Model) drawOverview(width, height int) []string {
 	} else {
 		lines = append(lines, "  "+t.muted.Render("Loading CPU and memory…"), "")
 	}
-	lines = append(lines, m.podSummary(), m.nodeSummary(), "")
+	lines = append(lines, m.podSummary(), m.nodeSummary())
+	if len(d.unanswered) > 0 {
+		lines = append(lines, m.serviceSummary())
+	}
+	lines = append(lines, "")
 
 	// What is wrong?
 	lines = append(lines, heading(fmt.Sprintf("NEEDS ATTENTION  %d", d.total)))
@@ -323,6 +327,9 @@ func (m Model) newsLines(news [][4]string, what lipgloss.Style, width int) []str
 	return lines
 }
 
+// labelWidth is the space for the names on top of the overview.
+const labelWidth = 10
+
 func (m Model) gauge(name string, full float64, words string, trend []float64, width int) string {
 	const size = 24
 	style := m.theme.key
@@ -333,7 +340,7 @@ func (m Model) gauge(name string, full float64, words string, trend []float64, w
 		style = m.theme.health[warning]
 	}
 	filled := max(0, min(size, int(full*size+0.5)))
-	line := "  " + fit(name, 8) + style.Render(strings.Repeat("█", filled)) + m.theme.muted.Render(strings.Repeat("░", size-filled)) +
+	line := "  " + fit(name, labelWidth) + style.Render(strings.Repeat("█", filled)) + m.theme.muted.Render(strings.Repeat("░", size-filled)) +
 		fmt.Sprintf(" %3.0f%%  ", full*100) + m.theme.muted.Render(fit(words, 22))
 	if len(trend) > 1 {
 		line += m.theme.key.Render(sparkline(trend)) + m.theme.muted.Render(" since you opened")
@@ -383,7 +390,7 @@ func (m Model) podSummary() string {
 			total++
 		}
 	}
-	line := "  " + fit("Pods", 8) + fmt.Sprint(total)
+	line := "  " + fit("Pods", labelWidth) + fmt.Sprint(total)
 	for _, c := range []struct {
 		sign, word string
 		style      lipgloss.Style
@@ -408,11 +415,22 @@ func (m Model) nodeSummary() string {
 			down = append(down, n.Name)
 		}
 	}
-	line := "  " + fit("Nodes", 8) + fmt.Sprintf("%d of %d ready", len(m.desk.usage.Nodes)-len(down), len(m.desk.usage.Nodes))
+	line := "  " + fit("Nodes", labelWidth) + fmt.Sprintf("%d of %d ready", len(m.desk.usage.Nodes)-len(down), len(m.desk.usage.Nodes))
 	if len(down) > 0 {
 		line += "   " + m.theme.health[broken].Render("✗ "+strings.Join(down, ", "))
 	}
 	return line
+}
+
+// serviceSummary names the Services that nobody answers.
+func (m Model) serviceSummary() string {
+	names := m.desk.unanswered
+	const most = 2
+	words := strings.Join(names[:min(most, len(names))], ", ")
+	if more := len(names) - most; more > 0 {
+		words += fmt.Sprintf(" and %d more", more)
+	}
+	return "  " + fit("Services", labelWidth) + m.theme.health[broken].Render("✗ no ready pods: ") + words
 }
 
 // topPods returns exactly 6 lines: a heading and the 5 biggest pods.

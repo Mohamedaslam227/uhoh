@@ -28,6 +28,7 @@ func (c *Cluster) List(ctx context.Context, r kubernetes.Resource, namespace str
 		columns("Name", "Ready", "Age")
 	case "services":
 		columns("Name", "Type", "Cluster-IP", "Port(s)", "Age")
+		t.Columns = append(t.Columns, kubernetes.Column{Name: "Selector", Wide: true})
 	case "configmaps", "secrets":
 		columns("Name", "Data", "Age")
 	case "namespaces", "nodes":
@@ -53,7 +54,7 @@ func (c *Cluster) List(ctx context.Context, r kubernetes.Resource, namespace str
 		return t, nil
 	}
 
-	seen := map[string]bool{}
+	seen, behind := map[string]bool{}, map[string]kubernetes.Behind{}
 	for i, w := range workloads {
 		created := c.started.Add(-age(i))
 		old := c.age(created)
@@ -65,7 +66,12 @@ func (c *Cluster) List(ctx context.Context, r kubernetes.Resource, namespace str
 			}
 			add(w.namespace, w.name, created, w.name, fmt.Sprintf("%d/%d", ready, w.pods), old)
 		case "services":
-			add(w.namespace, w.name, created, w.name, "ClusterIP", fmt.Sprintf("192.0.2.%d", i+10), "80/TCP", old)
+			add(w.namespace, w.name, created, w.name, "ClusterIP", fmt.Sprintf("192.0.2.%d", i+10), "80/TCP", old, "app="+w.name)
+			b := kubernetes.Behind{Ready: w.pods, Total: w.pods}
+			if w.state != "" {
+				b.Ready--
+			}
+			behind[w.namespace+"/"+w.name] = b
 		case "configmaps":
 			add(w.namespace, w.name+"-settings", created, w.name+"-settings", "3", old)
 		case "secrets":
@@ -82,6 +88,11 @@ func (c *Cluster) List(ctx context.Context, r kubernetes.Resource, namespace str
 				add(w.namespace, "deployment/"+w.name, created, old+" ago", "new version", "deployment/"+w.name, w.image)
 			}
 		}
+	}
+	if r.Name == kubernetes.Services.Name {
+		created := c.started.Add(-3000 * time.Hour)
+		add("shop", "old-web", created, "old-web", "ClusterIP", "192.0.2.99", "80/TCP", c.age(created), "app=old-web")
+		t = kubernetes.WithPodsReady(t, behind)
 	}
 	return t, nil
 }

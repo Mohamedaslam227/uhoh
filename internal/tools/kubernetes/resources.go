@@ -24,6 +24,7 @@ var (
 	Pods        = Resource{"Pods", "Workloads", "pods", "pod", "/api/v1", true}
 	Deployments = Resource{"Deployments", "Workloads", "deployments", "deployment", "/apis/apps/v1", true}
 	Secrets     = Resource{"Secrets", "Config", "secrets", "secret", "/api/v1", true}
+	Services    = Resource{"Services", "Network", "services", "service", "/api/v1", true}
 	Events      = Resource{"Events", "Cluster", "events", "event", "/api/v1", true}
 	// Helm releases are not a Kubernetes resource. Helm keeps them in Secrets.
 	Helm = Resource{"Helm releases", "Workloads", "helm", "release", "", true}
@@ -39,7 +40,7 @@ var Resources = []Resource{
 	{"CronJobs", "Workloads", "cronjobs", "cronjob", "/apis/batch/v1", true},
 	Helm,
 	Changes,
-	{"Services", "Network", "services", "service", "/api/v1", true},
+	Services,
 	{"Ingresses", "Network", "ingresses", "ingress", "/apis/networking.k8s.io/v1", true},
 	{"ConfigMaps", "Config", "configmaps", "configmap", "/api/v1", true},
 	Secrets,
@@ -84,6 +85,10 @@ func (c *Cluster) List(ctx context.Context, r Resource, namespace string) (Table
 	case Events.Name:
 		events, err := c.Events(ctx, namespace, "")
 		return eventTable(events), err
+	case Services.Name:
+		if r.Path == Services.Path { // Knative has "services" too
+			return c.services(ctx, namespace)
+		}
 	}
 	return c.list(ctx, r, namespace, "")
 }

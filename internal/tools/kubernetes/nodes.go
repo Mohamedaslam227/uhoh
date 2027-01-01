@@ -47,7 +47,7 @@ func (c *Cluster) nodeUsage(ctx context.Context) (nodes []NodeUsage, noMetrics, 
 		}
 		for i := range list.Items {
 			n := &list.Items[i]
-			use := NodeUsage{Name: n.Name, Used: used[n.Name], Capacity: amount(n.Status.Allocatable)}
+			use := NodeUsage{Name: n.Name, Used: used[n.Name], Capacity: amount(n.Status.Allocatable), MaxPods: n.Status.Allocatable.Pods().Value()}
 			use.Ready, use.Trouble = conditionsOf(n, use.Used.Memory, use.Capacity.Memory)
 			nodes = append(nodes, use)
 		}

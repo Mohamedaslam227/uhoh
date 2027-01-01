@@ -48,6 +48,7 @@ whole screen, so they work in every layout.
 | `keys.go` | keys that work everywhere |
 | `workspace*.go`, `map.go` | the layouts |
 | `sidebar.go` | the sidebar, and which groups are folded |
+| `room.go` | how full each node is |
 | `views.go`, `sizing.go`, `checkup.go`, `security.go` | pod views |
 | `logs*.go` | logs |
 | `data*.go` | the pages of a tool |

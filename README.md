@@ -89,6 +89,7 @@ such as `uhoh | grep checkout`, it prints the pods as text.
   work.
 - **CronJobs that failed or are late,** with the last time they worked.
 - **Nodes in trouble:** low on disk, memory or process numbers, or with almost full memory.
+- **Free room on each node:** what is not promised to a pod yet, next to what is really used.
 - **Security:** pods that control their node, open its files or network, or run as root.
 - **Many clusters:** press `c` to switch. Your kubeconfig stays as it is.
 

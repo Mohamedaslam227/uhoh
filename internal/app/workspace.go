@@ -229,6 +229,9 @@ func (m *Model) showTable(msg tableLoaded) tea.Cmd {
 	}
 	if d.tableErr = msg.err; msg.err == nil {
 		d.table, d.tableLoaded = msg.table, true
+		if d.resource().Name == kubernetes.Nodes.Name && d.resource().Path == kubernetes.Nodes.Path {
+			d.table = m.withRoom(msg.table)
+		}
 	}
 	m.rebuildRows()
 	// The next refresh is planned only after this one, so they never pile up.

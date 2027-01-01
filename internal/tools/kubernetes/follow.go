@@ -185,6 +185,8 @@ func podFrom(p *corev1.Pod) Pod {
 		Created:   p.CreationTimestamp.Time,
 		Requests:  requests,
 		Limits:    limits,
+		Done:      p.Status.Phase == corev1.PodSucceeded || p.Status.Phase == corev1.PodFailed,
+		Promised:  promisedTo(p),
 		Port:      portOf(p),
 		Owner:     workloadOf(p),
 		Risks:     risksOf(p),

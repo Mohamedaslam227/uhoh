@@ -19,6 +19,7 @@ type NodeUsage struct {
 	Name           string
 	Ready          bool
 	Used, Capacity Amount
+	MaxPods        int64
 	Trouble        []string // such as "low on disk", the worst first
 }
 

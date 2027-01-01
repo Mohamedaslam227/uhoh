@@ -64,6 +64,7 @@ func New(now time.Time) *Cluster {
 				Namespace: w.namespace, Name: podName(w, n), State: "Running", Ready: "1/1", Kind: classify.App, Port: w.port,
 				Image: w.image, Node: nodes[(i+n)%len(nodes)], Created: now.Add(-age(i) - time.Duration(n)*time.Minute), Containers: w.name,
 				Requests: kubernetes.Amount{CPU: w.cpu, Memory: w.memory * megabyte},
+				Promised: kubernetes.Amount{CPU: w.cpu, Memory: w.memory * megabyte},
 				Limits:   kubernetes.Amount{CPU: 4 * w.cpu, Memory: 2 * w.memory * megabyte},
 			}
 			kind := map[string]string{"deployments": "Deployment", "statefulsets": "StatefulSet", "daemonsets": "DaemonSet"}[w.resource]
@@ -160,7 +161,7 @@ func (c *Cluster) Usage(context.Context) (kubernetes.Usage, error) {
 	}
 	u := kubernetes.Usage{Pods: used}
 	for _, name := range nodes {
-		node := kubernetes.NodeUsage{Name: name, Ready: true, Used: perNode[name], Capacity: kubernetes.Amount{CPU: 4000, Memory: 8192 * megabyte}}
+		node := kubernetes.NodeUsage{Name: name, Ready: true, MaxPods: 110, Used: perNode[name], Capacity: kubernetes.Amount{CPU: 4000, Memory: 8192 * megabyte}}
 		if name == "node-b" {
 			node.Trouble = []string{"low on disk"}
 		}

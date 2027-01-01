@@ -82,6 +82,8 @@ such as `uhoh | grep checkout`, it prints the pods as text.
   it needs. Missing ones stand out.
 - **Changes:** one list of what changed and when, from Deployments and Helm.
 - **Right-sizing:** what pods use, compared with what they ask for.
+- **Check-up:** settings that can cause trouble later: no memory limit, no health check, only one
+  copy, or an image without a fixed version.
 - **Many clusters:** press `c` to switch. Your kubeconfig stays as it is.
 
 ### Makes logs readable

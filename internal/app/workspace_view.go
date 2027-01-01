@@ -146,6 +146,7 @@ func (m Model) deskMain(width, height int) []string {
 
 func (m Model) drawTable(width, height int) []string {
 	t, d := m.theme, m.desk
+	view, _ := d.view()
 	if len(d.rows) == 0 {
 		switch {
 		case d.tableErr != nil:
@@ -154,6 +155,8 @@ func (m Model) drawTable(width, height int) []string {
 			return []string{t.muted.Render("Loading…")}
 		case m.query != "":
 			return []string{"Nothing matches “" + m.query + "”"}
+		case view.empty != "":
+			return []string{view.empty}
 		case d.namespace != "" && (d.isLive() || d.resource().Namespaced):
 			return []string{"No " + d.title() + " in " + d.namespace}
 		default:
@@ -221,7 +224,7 @@ func (m Model) drawTable(width, height int) []string {
 			switch columns[j] {
 			case "NAME", "LAST SEEN", "WHAT", "OBJECT":
 				style = t.text
-			case "STATUS", "READY", "TYPE", "PORT", "REASON", "ADVICE":
+			case "STATUS", "READY", "TYPE", "PORT", "REASON", "ADVICE", "WHAT CAN GO WRONG":
 				style = m.stateStyle(r.health)
 				if (columns[j] == "TYPE" || columns[j] == "PORT") && r.kind != classify.App {
 					style = t.kind[r.kind]
@@ -597,6 +600,7 @@ func (m Model) facts(width int) []string {
 		}
 		field("Image", p.Image)
 		field("Node", p.Node)
+		field("Check-up", strings.Join(m.podRisks(p), ", "))
 		return lines
 	}
 

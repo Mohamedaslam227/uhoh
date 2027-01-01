@@ -14,6 +14,7 @@ type podView struct {
 	columns  []string
 	rows     func(m Model) []deskRow // one row for each pod, with a cell for each column
 	command  string                  // the kubectl command that comes closest
+	empty    string                  // what to say without rows, or "" for "No … here"
 	podTable bool                    // it starts with podColumns, so s can sort it and Enter opens databases
 }
 
@@ -22,6 +23,7 @@ func podViews() []podView {
 	return []podView{
 		{title: "Databases", columns: append(slices.Clone(podColumns), "PORT"), rows: Model.databaseRows, command: "kubectl get pods", podTable: true},
 		{title: "Right-sizing", columns: sizingColumns, rows: Model.sizingRows, command: "kubectl top pods"},
+		{title: "Check-up", columns: checkupColumns, rows: Model.checkupRows, command: "kubectl get pods", empty: "No risky settings found"},
 	}
 }
 

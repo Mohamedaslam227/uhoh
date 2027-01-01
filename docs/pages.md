@@ -6,8 +6,8 @@ remembers. A key or new data changes the `Model`, and then the screen is drawn a
 
 ## A page about pods
 
-The sidebar pages "Databases" and "Right-sizing" are pod views: tables with one row for each
-pod. To add one, write a function that makes the rows, and add it to `podViews` in
+The sidebar pages "Databases", "Right-sizing" and "Check-up" are pod views: tables with one row
+for each pod, or for each group of pods. To add one, write a function that makes the rows, and add it to `podViews` in
 [views.go](../internal/app/views.go):
 
 ```go
@@ -47,7 +47,7 @@ whole screen, so they work in every layout.
 | `app.go` | the `Model`, start and messages |
 | `keys.go` | keys that work everywhere |
 | `workspace*.go`, `map.go` | the layouts |
-| `views.go`, `sizing.go` | pod views |
+| `views.go`, `sizing.go`, `checkup.go` | pod views |
 | `logs*.go` | logs |
 | `data*.go` | the pages of a tool |
 | `change.go` | actions, the preview and `y` |

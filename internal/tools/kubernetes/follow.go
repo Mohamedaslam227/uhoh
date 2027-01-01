@@ -186,6 +186,8 @@ func podFrom(p *corev1.Pod) Pod {
 		Requests:  requests,
 		Limits:    limits,
 		Port:      portOf(p),
+		Owner:     workloadOf(p),
+		Risks:     risksOf(p),
 
 		Containers: strings.Join(containersOf(p), " "),
 	}

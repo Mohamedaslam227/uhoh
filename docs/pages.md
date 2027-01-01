@@ -54,7 +54,7 @@ whole screen, so they work in every layout.
 | `logs*.go` | logs |
 | `data*.go` | the pages of a tool |
 | `change.go` | actions, the preview and `y` |
-| `paper.go`, `done.go` | pages to read, such as the history |
+| `paper.go`, `done.go`, `report.go` | pages to read: the history and the incident report |
 | `picker.go` | the box behind `:` |
 
 ## Check it

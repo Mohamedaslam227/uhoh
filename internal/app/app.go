@@ -284,6 +284,10 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	case notice:
 		m.notice = string(msg)
+	case reportReady:
+		m.showReport(msg)
+	case paperSaved:
+		m.savedPaper(msg)
 	case historyLoaded:
 		m.showHistory(msg)
 	case tea.KeyPressMsg:

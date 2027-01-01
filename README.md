@@ -84,6 +84,9 @@ such as `uhoh | grep checkout`, it prints the pods as text.
 - **Changes:** one list of what changed and when, from Deployments and Helm.
 - **The last change before a problem:** such as "started 4m after: shop:1 → shop:2". It never claims
   that the change is the cause.
+- **Incident report:** press `a` on a pod for a Markdown report with its state, a timeline, the last
+  change, and what went wrong in the log. You read it first, and then save or copy it. Passwords,
+  keys and e-mail addresses are hidden, as far as `uhoh` can recognise them.
 - **Right-sizing:** what pods use, compared with what they ask for.
 - **Check-up:** settings that can cause trouble later: no memory limit, no health check, only one
   copy, or an image without a fixed version.

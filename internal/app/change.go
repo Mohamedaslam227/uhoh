@@ -77,6 +77,7 @@ func (m *Model) pickAction() {
 	}
 	if r.Name == kubernetes.Pods.Name {
 		add("Logs", func(m *Model) tea.Cmd { return m.openLogs(t.namespace, t.name) })
+		add("Incident report: events, last change and logs in one file", func(m *Model) tea.Cmd { return m.openReport(t) })
 		if !m.opts.ReadOnly { // in a shell, you can change anything
 			add("Open a shell in it", func(m *Model) tea.Cmd { return m.pickShell(t) })
 		}

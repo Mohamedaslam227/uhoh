@@ -52,11 +52,16 @@ func (m *Model) askSave() {
 		name += "-" + v.containers[v.container]
 	}
 	name += time.Now().Format("-20060102-150405") + ".log"
+	v.save = logSave{asking: true, path: textInput{suggestPath(name)}}
+}
+
+// suggestPath is in the folder you started uhoh in.
+func suggestPath(name string) string {
 	folder, err := os.Getwd()
 	if err != nil {
 		folder = os.TempDir()
 	}
-	v.save = logSave{asking: true, path: textInput{shortPath(filepath.Join(folder, name))}}
+	return shortPath(filepath.Join(folder, name))
 }
 
 func (m *Model) handleSaveKey(msg tea.KeyPressMsg) tea.Cmd {
@@ -217,9 +222,9 @@ func writeRows(store *logstore.Store, rows []int, write func(logstore.Line), bet
 	return nil
 }
 
-// saveInfo is the question on screen. The end of the path matters most.
+// saveInfo is the question on screen.
 func (m Model) saveInfo() string {
-	t, v := m.theme, m.logs
+	v := m.logs
 	what := "save all " + countOf(v.next-v.first, "line")
 	if v.onlyMatches {
 		what = "save only the " + countOf(len(v.matches), "matching line")
@@ -227,13 +232,17 @@ func (m Model) saveInfo() string {
 			what += " and the lines around"
 		}
 	}
-	what += " to "
-	room := max(10, m.width-4-ansi.StringWidth(what))
-	path := v.save.path.text + "▏"
+	return m.pathQuestion(what+" to ", v.save.path.text, m.width)
+}
+
+// pathQuestion shows a path you are typing. Its end matters most.
+func (m Model) pathQuestion(what, path string, width int) string {
+	room := max(10, width-4-ansi.StringWidth(what))
+	path += "▏"
 	if over := ansi.StringWidth(path) - room; over > 0 {
 		path = ansi.TruncateLeft(path, over+1, "…")
 	}
-	return "  " + t.strong.Render(what) + t.key.Render(path)
+	return "  " + m.theme.strong.Render(what) + m.theme.key.Render(path)
 }
 
 func countOf(n int, word string) string {

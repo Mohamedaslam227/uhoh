@@ -57,6 +57,7 @@ type Options struct {
 	Layout    string // how the screen is arranged, or "" for the standard one
 	Colours   string // the name of a theme, or "" for the standard one
 	Themes    []theme.Theme
+	ReadOnly  bool // nothing in the cluster can be changed
 
 	Contexts []string                     // clusters you can switch to
 	Connect  func(string) (Source, error) // opens one of them
@@ -155,6 +156,9 @@ type watchEnded struct {
 
 func New(ctx context.Context, source Source, opts Options) Model {
 	parent := ctx
+	if _, already := source.(readOnly); opts.ReadOnly && !already {
+		source = readOnly{source}
+	}
 	ctx, cancel := context.WithCancel(parent)
 	m := Model{
 		parent: parent, ctx: ctx, cancel: cancel, source: source, opts: opts,

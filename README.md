@@ -60,6 +60,7 @@ uhoh          # the current cluster of your kubeconfig
 | `-context NAME` | another cluster of your kubeconfig |
 | `-n NAMESPACE` | only one namespace |
 | `-demo` | the made-up cluster |
+| `-readonly` | look, but change nothing: no restart, edit, delete or shell |
 | `-version` | the version, for a bug report |
 
 `uhoh` reads the same kubeconfig as `kubectl`, and shows what your account may see. In a pipe,
@@ -169,7 +170,8 @@ terminals. To make your own, put a file with colours in `~/.config/uhoh/themes`.
 
 ## Is it safe?
 
-- Nothing in your cluster changes until you have seen the difference and pressed `y`.
+- Nothing in your cluster changes until you have seen the difference and pressed `y`. With `uhoh -readonly`, or `readonly: true` in `~/.config/uhoh/config.yaml`, nothing can
+  be changed at all.
 - Passwords stay in memory until you quit. They are never written to disk.
 - The values of Secrets are not read in lists and details.
 - Nothing is installed in your cluster, and `uhoh` sends nothing to anyone else.

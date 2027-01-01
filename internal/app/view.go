@@ -92,6 +92,9 @@ func (m Model) headline(logo bool) string {
 	} else if n > 1 {
 		right = t.key.Render(fmt.Sprintf("⇄ %d ports", n)) + "  " + right
 	}
+	if m.opts.ReadOnly {
+		right = t.key.Render("⊘ read-only") + "  " + right
+	}
 	right = " " + right + "  "
 	return fit("  "+badge+"  "+t.strong.Render(words), m.width-ansi.StringWidth(right)) + right
 }

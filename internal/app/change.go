@@ -75,9 +75,21 @@ func (m *Model) pickAction() {
 	}
 	if r.Name == kubernetes.Pods.Name {
 		add("Logs", func(m *Model) tea.Cmd { return m.openLogs(t.namespace, t.name) })
-		add("Open a shell in it", func(m *Model) tea.Cmd { return m.pickShell(t) })
+		if !m.opts.ReadOnly { // in a shell, you can change anything
+			add("Open a shell in it", func(m *Model) tea.Cmd { return m.pickShell(t) })
+		}
 		add("Forward a port to this computer", func(m *Model) tea.Cmd { return m.pickPort(t) })
-		add("Delete it", now(kubernetes.Delete(r, t.namespace, t.name)))
+		if !m.opts.ReadOnly {
+			add("Delete it", now(kubernetes.Delete(r, t.namespace, t.name)))
+		}
+	}
+	if m.opts.ReadOnly {
+		if len(all) == 0 {
+			m.notice = "uhoh is read-only, so there is nothing to do here with " + r.Title
+			return
+		}
+		m.openPicker(r.Singular+"/"+t.name+", read-only", all)
+		return
 	}
 	if r.CanRestart() {
 		add("Restart", now(kubernetes.Restart(r, t.namespace, t.name, time.Now())))

@@ -32,6 +32,7 @@ func run() error {
 	contextName := flag.String("context", "", "kubeconfig context (default: the current one)")
 	namespace := flag.String("n", "", "namespace (default: all)")
 	fake := flag.Bool("demo", false, "show a made-up cluster, to try uhoh without one")
+	readOnly := flag.Bool("readonly", false, "change nothing in the cluster: no restart, edit, delete or shell")
 	showVersion := flag.Bool("version", false, "print the version")
 	flag.Parse()
 
@@ -47,8 +48,11 @@ func run() error {
 	opts := app.Options{
 		Context: *contextName, Namespace: *namespace,
 		Layout: settings.Layout, Colours: settings.Colours, Themes: themes,
+		ReadOnly: *readOnly || settings.ReadOnly,
 		Save: func(layout, colours string) error {
-			return config.Save(config.Settings{Layout: layout, Colours: colours})
+			now := config.Load() // it may have changed since the start
+			now.Layout, now.Colours = layout, colours
+			return config.Save(now)
 		},
 	}
 	if *fake {

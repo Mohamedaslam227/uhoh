@@ -2,6 +2,7 @@
 package config
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 
@@ -12,6 +13,9 @@ import (
 type Settings struct {
 	Layout  string `json:"layout,omitempty"`
 	Colours string `json:"colours,omitempty"`
+
+	// ReadOnly is only written by you, never by uhoh.
+	ReadOnly bool `json:"readonly,omitempty"`
 }
 
 // folder is ~/.config/uhoh, on Linux and Mac.
@@ -47,8 +51,12 @@ func Load() Settings {
 		return s
 	}
 	data, err := os.ReadFile(filepath.Join(dir, fileName))
-	if err != nil || yaml.Unmarshal(data, &s) != nil {
+	if err != nil {
 		return Settings{}
+	}
+	if yaml.Unmarshal(data, &s) != nil {
+		// A mistake in the file must not switch off the protection that is in it.
+		return Settings{ReadOnly: bytes.Contains(data, []byte("readonly"))}
 	}
 	return s
 }

@@ -78,6 +78,8 @@ such as `uhoh | grep checkout`, it prints the pods as text.
 
 - **Overview:** what needs attention, who uses the most CPU and memory, and the newest changes and
   warnings.
+- **Alert:** your terminal rings when an app starts to fail while `uhoh` is open. `:` and then `alerts`
+  turns it off.
 - **Every resource** in the cluster, also custom ones, with facts, events, YAML and history.
 - **Connected:** which Services and Ingresses reach a pod, and which ConfigMaps, Secrets and volumes
   it needs. Missing ones stand out.

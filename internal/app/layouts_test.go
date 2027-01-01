@@ -46,7 +46,7 @@ func TestChooseColours(t *testing.T) {
 		t.Fatal(err)
 	}
 	var saved string
-	m := New(t.Context(), deskCluster{}, Options{Themes: themes, Save: func(_, colours string) error { saved = colours; return nil }})
+	m := New(t.Context(), deskCluster{}, Options{Themes: themes, Save: func(_, colours string, _ bool) error { saved = colours; return nil }})
 	m = send(m, tea.WindowSizeMsg{Width: 120, Height: 30})
 	m = pressDesk(m, "T")
 	if !m.picker.open {

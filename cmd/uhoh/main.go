@@ -49,10 +49,10 @@ func run() error {
 	opts := app.Options{
 		Context: *contextName, Namespace: *namespace,
 		Layout: settings.Layout, Colours: settings.Colours, Themes: themes,
-		ReadOnly: *readOnly || settings.ReadOnly,
-		Save: func(layout, colours string) error {
+		ReadOnly: *readOnly || settings.ReadOnly, Quiet: settings.Quiet,
+		Save: func(layout, colours string, quiet bool) error {
 			now := config.Load() // it may have changed since the start
-			now.Layout, now.Colours = layout, colours
+			now.Layout, now.Colours, now.Quiet = layout, colours, quiet
 			return config.Save(now)
 		},
 	}

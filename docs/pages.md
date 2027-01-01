@@ -55,6 +55,7 @@ whole screen, so they work in every layout.
 | `data*.go` | the pages of a tool |
 | `change.go` | actions, the preview and `y` |
 | `paper.go`, `done.go`, `report.go` | pages to read: the history and the incident report |
+| `alert.go` | the sound when something starts to fail |
 | `picker.go` | the box behind `:` |
 
 ## Check it

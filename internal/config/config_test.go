@@ -11,7 +11,7 @@ func TestSettingsAreRemembered(t *testing.T) {
 	if got := Load(); got != (Settings{}) {
 		t.Errorf("first run: %+v, want nothing", got)
 	}
-	want := Settings{Layout: "map", Colours: "nord", ReadOnly: true}
+	want := Settings{Layout: "map", Colours: "nord", ReadOnly: true, Quiet: true}
 	if err := Save(want); err != nil {
 		t.Fatal(err)
 	}

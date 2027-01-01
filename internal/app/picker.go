@@ -47,6 +47,7 @@ func (m *Model) pickAnything() {
 	}
 	all = append(all, choice{"action", "Switch layout", func(m *Model) tea.Cmd { return m.switchLayout() }})
 	all = append(all, choice{"action", "Choose colours", func(m *Model) tea.Cmd { m.pickColours(); return nil }})
+	all = append(all, m.alertChoice())
 	all = append(all, choice{"view", "History: what you did with uhoh", func(m *Model) tea.Cmd { return m.openHistory() }})
 	all = append(all, m.forwardChoices()...)
 	all = append(all, m.namespaceChoices()...)
@@ -184,7 +185,7 @@ func (m Model) enterCluster(msg clusterOpened) (tea.Model, tea.Cmd) {
 	m.cancel() // stops everything that belongs to the old cluster
 
 	opts := m.opts
-	opts.Cluster, opts.Context, opts.Namespace, opts.Layout, opts.Colours = msg.name, msg.name, "", m.layout, m.colours
+	opts.Cluster, opts.Context, opts.Namespace, opts.Layout, opts.Colours, opts.Quiet = msg.name, msg.name, "", m.layout, m.colours, m.quiet
 	next := New(m.parent, msg.source, opts)
 	next.session = m.session + 1
 	next.logins, next.dataSeq, next.logSeq, next.changeSeq = m.logins, m.dataSeq, m.logSeq, m.changeSeq

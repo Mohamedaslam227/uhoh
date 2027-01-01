@@ -22,6 +22,8 @@ type Cluster struct {
 	pods    []kubernetes.Pod
 }
 
+const breaksAfter = 45 * time.Second
+
 // workload is one Deployment, StatefulSet or DaemonSet with its pods.
 type workload struct {
 	namespace, name, resource string
@@ -134,6 +136,20 @@ func (c *Cluster) podsWhere(keep func(kubernetes.Pod) bool) []kubernetes.Pod {
 
 func (c *Cluster) WatchPods(ctx context.Context, namespace string, out chan<- kubernetes.PodUpdate) error {
 	pods, _ := c.ListPods(ctx, namespace)
+	select {
+	case out <- kubernetes.PodUpdate{Pods: pods}:
+	case <-ctx.Done():
+	}
+	// After a while something breaks, to show the alert.
+	select {
+	case <-time.After(breaksAfter):
+	case <-ctx.Done():
+		return nil
+	}
+	pods = slices.Clone(pods)
+	if i := slices.IndexFunc(pods, func(p kubernetes.Pod) bool { return p.State == "Running" && p.Ready == "1/1" && p.Kind == classify.App }); i >= 0 {
+		pods[i].State, pods[i].Ready, pods[i].Restarts = "CrashLoopBackOff", "0/1", 3
+	}
 	select {
 	case out <- kubernetes.PodUpdate{Pods: pods}:
 	case <-ctx.Done():

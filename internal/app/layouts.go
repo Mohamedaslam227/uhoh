@@ -81,12 +81,12 @@ func (m *Model) pickColours() {
 
 // save remembers the layout and the colours for next time.
 func (m Model) save() tea.Cmd {
-	layout, colours, save := m.layout, m.colours, m.opts.Save
+	layout, colours, quiet, save := m.layout, m.colours, m.quiet, m.opts.Save
 	return func() tea.Msg {
 		if save == nil {
 			return nil
 		}
-		if err := save(layout, colours); err != nil {
+		if err := save(layout, colours, quiet); err != nil {
 			return notice("could not remember your choice: " + err.Error())
 		}
 		return nil

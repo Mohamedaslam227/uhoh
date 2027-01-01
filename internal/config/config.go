@@ -13,6 +13,7 @@ import (
 type Settings struct {
 	Layout  string `json:"layout,omitempty"`
 	Colours string `json:"colours,omitempty"`
+	Quiet   bool   `json:"quiet,omitempty"` // no sound when something starts to fail
 
 	// ReadOnly is only written by you, never by uhoh.
 	ReadOnly bool `json:"readonly,omitempty"`

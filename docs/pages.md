@@ -56,6 +56,7 @@ whole screen, so they work in every layout.
 | `change.go` | actions, the preview and `y` |
 | `paper.go`, `done.go`, `report.go` | pages to read: the history and the incident report |
 | `alert.go` | the sound when something starts to fail |
+| `check.go` | `uhoh check`, without a screen |
 | `picker.go` | the box behind `:` |
 
 ## Check it

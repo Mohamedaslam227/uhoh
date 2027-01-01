@@ -61,10 +61,18 @@ uhoh          # the current cluster of your kubeconfig
 | `-n NAMESPACE` | only one namespace |
 | `-demo` | the made-up cluster |
 | `-readonly` | look, but change nothing: no restart, edit, delete or shell |
+| `-wait 5m` | only for `uhoh check` |
 | `-version` | the version, for a bug report |
 
 `uhoh` reads the same kubeconfig as `kubectl`, and shows what your account may see. In a pipe,
 such as `uhoh | grep checkout`, it prints the pods as text.
+
+**In a script or CI,** `uhoh check` has no screen. It lists what is broken and ends with 1, or with 0
+if nothing is. 2 means that it could not look at everything. After a deployment, give it some time:
+
+```sh
+uhoh check -n shop -wait 5m
+```
 
 **Good to have:**
 

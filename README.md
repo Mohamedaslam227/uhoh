@@ -132,6 +132,9 @@ Press `a` to restart, scale, change an image, go back to an old version, edit th
 editor, open a shell, forward a port or delete a pod. For a change you first see the difference and
 the risks, such as a Postgres version that can't read the old data. Only `y` does it.
 
+`:` and then `history` shows what you did with `uhoh`: when, in which cluster, and the `kubectl`
+command for it.
+
 ### Fits you
 
 `t` switches between two layouts: the workspace you saw above, and a map with one block for every
@@ -177,6 +180,8 @@ terminals. To make your own, put a file with colours in `~/.config/uhoh/themes`.
 - Nothing is installed in your cluster, and `uhoh` sends nothing to anyone else.
 - To open Postgres without a password, it runs a small script in the pod, as `kubectl exec`
   does. You can read it: [inside.sh](internal/tools/postgres/inside.sh).
+- What you change is written to `~/.local/state/uhoh/history.jsonl`, only on your computer. It has
+  the command, but no values from before or after.
 - Logs are kept in a temporary file that only your user can read, until you leave the page. A log
   you save yourself with `S` stays, and may contain whatever your app wrote.
 

@@ -17,6 +17,7 @@ import (
 	"github.com/Mohamedaslam227/uhoh/internal/app"
 	"github.com/Mohamedaslam227/uhoh/internal/config"
 	"github.com/Mohamedaslam227/uhoh/internal/demo"
+	"github.com/Mohamedaslam227/uhoh/internal/history"
 	"github.com/Mohamedaslam227/uhoh/internal/theme"
 	"github.com/Mohamedaslam227/uhoh/internal/tools/kubernetes"
 )
@@ -57,10 +58,14 @@ func run() error {
 	}
 	if *fake {
 		opts.Cluster, opts.Context = "demo", ""
+		opts.History = demo.NewHistory(time.Now())
 		opts.OpenTool = demo.OpenTool
 		return app.Run(context.Background(), demo.New(time.Now()), opts)
 	}
 
+	if file, err := history.Open(); err == nil {
+		opts.History = file
+	}
 	cluster, err := kubernetes.Connect(*contextName)
 	if err != nil {
 		return err

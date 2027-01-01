@@ -41,6 +41,9 @@ func (m Model) draw() string {
 	if m.data != nil {
 		return m.drawData()
 	}
+	if m.paper != nil {
+		return m.drawPaper()
+	}
 	return m.layoutNow().draw(m)
 }
 
@@ -356,6 +359,9 @@ func (m Model) commandLine() string {
 	if m.data != nil {
 		return m.theme.muted.Render("  " + m.dataCommand())
 	}
+	if m.paper != nil && m.paper.command == "" {
+		return ""
+	}
 	return m.theme.muted.Render("  $ " + m.command())
 }
 
@@ -365,6 +371,8 @@ func (m Model) command() string {
 		command = m.change.change.Command
 	} else if m.logs != nil {
 		command = m.logCommand()
+	} else if m.paper != nil {
+		command = m.paper.command
 	} else {
 		return m.layoutNow().command(m)
 	}
@@ -388,6 +396,8 @@ func (m Model) keysLine() string {
 		keys = m.logKeys()
 	case m.change != nil:
 		keys = m.changeKeys()
+	case m.paper != nil:
+		keys = m.paperKeys()
 	case m.data != nil:
 		keys = m.dataKeys()
 	case m.finding:

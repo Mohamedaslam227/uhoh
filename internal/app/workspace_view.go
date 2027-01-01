@@ -689,7 +689,7 @@ func (m Model) drawHelp() []string {
 	for _, k := range [][2]string{
 		{"", "MOVE"}, {"↑↓ or j k", "up and down"}, {"pgup pgdn", "one page"}, {"home end", "first and last"},
 		{"←", "go to the sidebar"}, {"pgup pgdn", "in the sidebar: other group"}, {"enter", "open"}, {"esc", "back"},
-		{"", "FIND"}, {"/", "find in this list"}, {":", "go to anything: views, namespaces, clusters, pods"},
+		{"", "FIND"}, {"/", "find in this list"}, {":", "go to anything: views, namespaces, clusters, pods, your history"},
 		{"f", "choose a namespace"}, {"c", "switch cluster"}, {"n  N", "next or previous problem"},
 		{"", "SHOW"}, {"l", "logs of a pod, or of all pods of a Deployment, a Service and so on"}, {"enter", "on a Postgres or Redis pod: open the database"}, {"p", "open it as a pod instead"}, {"", "DO"}, {"a", "actions: shell, forward a port, restart, scale, change image, go back, edit"}, {"s", "sort pods by problems, CPU, memory, restarts or age"}, {"tab", "next tab of an open item"},
 		{"r", "refresh now"}, {"t", "switch the layout: workspace or map"}, {"T", "choose other colours"}, {"q", "quit"},

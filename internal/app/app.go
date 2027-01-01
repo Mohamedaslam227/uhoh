@@ -63,6 +63,8 @@ type Options struct {
 	Connect  func(string) (Source, error) // opens one of them
 	// Save remembers the layout and the colours for next time.
 	Save func(layout, colours string) error
+	// History keeps what you change. It may be nil.
+	History History
 
 	// OpenTool replaces how databases are opened, for tests and the demo.
 	OpenTool func(context.Context, classify.Kind, tool.DialFunc, tool.Login) (tool.Session, error)
@@ -91,7 +93,10 @@ type Model struct {
 	desk   desk
 	picker picker
 	logs   *logView // the log page, or nil
-	logSeq int
+	paper  *paper   // a page to read, or nil
+
+	paperSeq int // grows with each one, so late answers are ignored
+	logSeq   int
 
 	change    *changeView // a change that waits for y, or nil
 	changeSeq int
@@ -279,6 +284,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	case notice:
 		m.notice = string(msg)
+	case historyLoaded:
+		m.showHistory(msg)
 	case tea.KeyPressMsg:
 		return m.handleKey(msg)
 	}

@@ -69,6 +69,7 @@ type desk struct {
 	usage      kubernetes.Usage
 	usageErr   error
 	usageKnown bool
+	nodes      []kubernetes.NodeUsage         // also known without metrics-server
 	cpu, mem   []float64                      // how full the cluster was, oldest first
 	podUse     map[string][]kubernetes.Amount // of each pod, oldest first
 	warnings   []kubernetes.Event
@@ -317,6 +318,9 @@ func (m *Model) showUsage(msg usageLoaded) tea.Cmd {
 	if msg.warnErr == nil {
 		d.warnings = msg.warnings
 	}
+	if len(msg.usage.Nodes) > 0 {
+		d.nodes = msg.usage.Nodes
+	}
 	if msg.changesKnown {
 		d.changes, d.changesAt = msg.changes, time.Now()
 	}
@@ -484,6 +488,14 @@ func rowHealth(columns []kubernetes.Column, r kubernetes.Row) health {
 		case strings.ToLower(kubernetes.RolloutColumn):
 			if value != "done" && value != "-" && value != "?" {
 				return changing
+			}
+		case strings.ToLower(kubernetes.PressureColumn):
+			switch {
+			case value == "none", value == "?":
+			case strings.HasPrefix(value, kubernetes.AlmostFull):
+				return warning
+			default:
+				return broken // Kubernetes stops pods to make room
 			}
 		case strings.ToLower(kubernetes.LastRunColumn):
 			switch {

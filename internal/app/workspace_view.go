@@ -191,7 +191,7 @@ func (m Model) drawTable(width, height int) []string {
 			switch columns[j] {
 			case "NAME", "LAST SEEN", "WHAT", "OBJECT":
 				style = t.text
-			case "STATUS", "READY", "PODS READY", "ROLLOUT", "LAST RUN", "TYPE", "PORT", "REASON", "ADVICE", "WHAT CAN GO WRONG", "WHAT IT MAY DO":
+			case "STATUS", "READY", "PODS READY", "ROLLOUT", "LAST RUN", "PRESSURE", "TYPE", "PORT", "REASON", "ADVICE", "WHAT CAN GO WRONG", "WHAT IT MAY DO":
 				style = m.stateStyle(r.health)
 				if (columns[j] == "TYPE" || columns[j] == "PORT") && r.kind != classify.App {
 					style = t.kind[r.kind]
@@ -411,21 +411,45 @@ func (m Model) podSummary() string {
 	return line
 }
 
+// nodeSummary counts the nodes, and names the ones with trouble.
 func (m Model) nodeSummary() string {
-	if !m.desk.usageKnown {
+	nodes := m.desk.nodes
+	if len(nodes) == 0 {
 		return ""
 	}
-	var down []string
-	for _, n := range m.desk.usage.Nodes {
-		if !n.Ready {
-			down = append(down, n.Name)
+	ready := 0
+	var bad, full []string
+	for _, n := range nodes {
+		switch {
+		case !n.Ready:
+			bad = append(bad, n.Name+" not ready")
+			continue
+		case len(n.Trouble) == 0:
+		case strings.HasPrefix(n.Trouble[0], kubernetes.AlmostFull):
+			full = append(full, n.Name+" "+n.Trouble[0])
+		default:
+			bad = append(bad, n.Name+" "+strings.Join(n.Trouble, " and "))
 		}
+		ready++
 	}
-	line := "  " + fit("Nodes", labelWidth) + fmt.Sprintf("%d of %d ready", len(m.desk.usage.Nodes)-len(down), len(m.desk.usage.Nodes))
-	if len(down) > 0 {
-		line += "   " + m.theme.health[broken].Render("✗ "+strings.Join(down, ", "))
+	line := "  " + fit("Nodes", labelWidth) + fmt.Sprintf("%d of %d ready", ready, len(nodes))
+	if len(bad) > 0 {
+		line += "   " + m.theme.health[broken].Render("✗ "+firstFew(bad))
+	}
+	if len(full) > 0 {
+		line += "   " + m.theme.health[warning].Render("▲ "+firstFew(full))
 	}
 	return line
+}
+
+// firstFew names two things, and counts the others.
+func firstFew(names []string) string {
+	const most = 2
+	words := strings.Join(names[:min(most, len(names))], ", ")
+	if more := len(names) - most; more > 0 {
+		words += fmt.Sprintf(" and %d more", more)
+	}
+	return words
 }
 
 // stuckNames are the stuck Deployments, with what is wrong with their pods.
@@ -445,12 +469,7 @@ func (m Model) stuckNames() []string {
 
 // brokenSummary names a few things of one kind that are broken.
 func (m Model) brokenSummary(kind, what string, names []string) string {
-	const most = 2
-	words := strings.Join(names[:min(most, len(names))], ", ")
-	if more := len(names) - most; more > 0 {
-		words += fmt.Sprintf(" and %d more", more)
-	}
-	return "  " + fit(kind, labelWidth) + m.theme.health[broken].Render("✗ "+what+": ") + words
+	return "  " + fit(kind, labelWidth) + m.theme.health[broken].Render("✗ "+what+": ") + firstFew(names)
 }
 
 // topPods returns exactly 6 lines: a heading and the 5 biggest pods.

@@ -160,7 +160,11 @@ func (c *Cluster) Usage(context.Context) (kubernetes.Usage, error) {
 	}
 	u := kubernetes.Usage{Pods: used}
 	for _, name := range nodes {
-		u.Nodes = append(u.Nodes, kubernetes.NodeUsage{Name: name, Ready: true, Used: perNode[name], Capacity: kubernetes.Amount{CPU: 4000, Memory: 8192 * megabyte}})
+		node := kubernetes.NodeUsage{Name: name, Ready: true, Used: perNode[name], Capacity: kubernetes.Amount{CPU: 4000, Memory: 8192 * megabyte}}
+		if name == "node-b" {
+			node.Trouble = []string{"low on disk"}
+		}
+		u.Nodes = append(u.Nodes, node)
 	}
 	return u, nil
 }

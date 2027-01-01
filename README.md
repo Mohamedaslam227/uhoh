@@ -88,6 +88,7 @@ such as `uhoh | grep checkout`, it prints the pods as text.
 - **Stuck rollouts:** new versions that don't start, with the reason, also while the old pods still
   work.
 - **CronJobs that failed or are late,** with the last time they worked.
+- **Nodes in trouble:** low on disk, memory or process numbers, or with almost full memory.
 - **Security:** pods that control their node, open its files or network, or run as root.
 - **Many clusters:** press `c` to switch. Your kubeconfig stays as it is.
 

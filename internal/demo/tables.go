@@ -68,7 +68,8 @@ func (c *Cluster) List(ctx context.Context, r kubernetes.Resource, namespace str
 			created := c.started.Add(-2000 * time.Hour)
 			add("", n, created, n, "Ready", c.age(created))
 		}
-		return t, nil
+		usage, err := c.Usage(ctx)
+		return kubernetes.WithPressure(t, usage.Nodes), err
 	}
 
 	seen, behind, rollouts := map[string]bool{}, map[string]kubernetes.Behind{}, map[string]kubernetes.Rollout{}

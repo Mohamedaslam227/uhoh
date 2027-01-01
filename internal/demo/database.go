@@ -31,7 +31,7 @@ func (s *session) Tabs() []string {
 	if s.kind == "postgres" {
 		return []string{"Overview", "Tables", "Unused indexes", "Replicas"}
 	}
-	return []string{"Overview", "Tables", "Biggest keys"}
+	return []string{"Overview", "Tables", "Biggest keys", "Never expire"}
 }
 func (s *session) Close() {}
 
@@ -49,10 +49,12 @@ func (s *session) Load(_ context.Context, r tool.Request) (tool.Page, error) {
 	switch {
 	case r.Query != "":
 		return tool.Page{}, errors.New("this is the demo, so queries don't work")
-	case r.Tab == "Biggest keys" && len(r.Path) > 0:
+	case (r.Tab == "Biggest keys" || r.Tab == "Never expire") && len(r.Path) > 0:
 		return tool.Page{Text: "the demo has no values", Note: "string, 5 bytes", Command: "GET " + r.Path[0]}, nil
 	case r.Tab == "Biggest keys":
 		return biggestKeys, nil
+	case r.Tab == "Never expire":
+		return neverExpire, nil
 	case len(r.Path) > 0:
 		return rowsOf(r), nil
 	case r.Tab == "Unused indexes":
@@ -142,6 +144,24 @@ var biggestKeys = tool.Page{
 			{Key: "search:index", Cells: []string{"search:index", "hash", fmt.Sprint(96 << 20), "45.2", tool.Null}},
 			{Key: "session:archive", Cells: []string{"session:archive", "zset", fmt.Sprint(41 << 20), "19.3", tool.Null}},
 			{Key: "cart:1042", Cells: []string{"cart:1042", "string", fmt.Sprint(3 << 20), "1.4", "5400"}},
+		},
+	},
+}
+
+var neverExpire = tool.Page{
+	CanOpen: true, Command: "MEMORY USAGE search:index", Note: "34% of all keys never expire: 6190 keys, 141.0 MB, the biggest 200 are shown, r measures again",
+	Above: []tool.Grid{{
+		Title:   "WHERE THEY ARE",
+		Columns: []tool.Column{{Name: "FOLDER"}, {Name: "KEYS", Kind: tool.Count}, {Name: "MEMORY", Kind: tool.Bytes}},
+		Rows:    []tool.Row{{Cells: []string{"search:", "1", fmt.Sprint(96 << 20)}}, {Cells: []string{"session:", "6189", fmt.Sprint(45 << 20)}}},
+	}},
+	Grid: tool.Grid{
+		Title:   "BIGGEST KEYS WITHOUT AN EXPIRY",
+		Columns: []tool.Column{{Name: "KEY"}, {Name: "TYPE"}, {Name: "MEMORY", Kind: tool.Bytes}, {Name: "% OF THESE", Kind: tool.Number}},
+		Rows: []tool.Row{
+			{Key: "search:index", Cells: []string{"search:index", "hash", fmt.Sprint(96 << 20), "68.1"}},
+			{Key: "session:archive", Cells: []string{"session:archive", "zset", fmt.Sprint(41 << 20), "29.1"}},
+			{Key: "session:7", Cells: []string{"session:7", "string", fmt.Sprint(900 << 10), "0.6"}},
 		},
 	},
 }

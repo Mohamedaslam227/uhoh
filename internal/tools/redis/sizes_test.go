@@ -89,3 +89,36 @@ func TestBiggestKeysNeedPermission(t *testing.T) {
 		t.Errorf("got %v", err)
 	}
 }
+
+func TestNeverExpire(t *testing.T) {
+	admin, dial := startServer(t)
+	ctx := t.Context()
+	_, load := open1(t, dial, tool.Login{})
+	if page := whole1(t, load, "Never expire", false); page.Text != "This database has no keys." {
+		t.Errorf("empty: %+v", page)
+	}
+	admin.Set(ctx, "cart:1", "x", time.Hour)
+	if page := whole1(t, load, "Never expire", true); page.Text != "Every key has an expiry." {
+		t.Errorf("all expire: %+v", page)
+	}
+	admin.Set(ctx, "session:1", strings.Repeat("x", 5000), 0)
+	admin.Set(ctx, "session:2", "x", 0)
+	admin.Set(ctx, "alone", strings.Repeat("x", 90_000), 0)
+	page := whole1(t, load, "Never expire", true)
+	if len(page.Grid.Rows) != 3 || page.Grid.Rows[0].Cells[0] != "alone" || page.Grid.Rows[2].Cells[0] != "session:2" {
+		t.Errorf("keys: %s", cells(page))
+	}
+	if folders := page.Above[0].Rows; len(folders) != 2 || folders[0].Cells[0] != "(no folder)" || strings.Join(folders[1].Cells[:2], " ") != "session: 2" {
+		t.Errorf("folders: %+v", folders)
+	}
+	if !strings.HasPrefix(page.Note, "75% of all keys never expire: 3 keys, 0.1 MB") {
+		t.Error(page.Note)
+	}
+	for i := range 9 {
+		admin.Set(ctx, fmt.Sprintf("f%d:x", i), "x", 0)
+	}
+	page = whole1(t, load, "Never expire", true)
+	if len(page.Above[0].Rows) != 5 || !strings.Contains(page.Above[0].Title, "5 BIGGEST OF 11 FOLDERS") {
+		t.Errorf("many folders: %+v", page.Above[0])
+	}
+}

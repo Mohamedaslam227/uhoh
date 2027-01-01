@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -17,6 +18,8 @@ import (
 const (
 	measureStep = 250 // keys in one round trip
 	mostShown   = 200
+
+	foldersShown = 5
 )
 
 // keySize is what we know about one key.
@@ -147,4 +150,70 @@ func (s *Session) measured(keys int, total int64) string {
 		parts = append(parts, "on this part of the cluster")
 	}
 	return strings.Join(append(parts, "r measures again"), ", ")
+}
+
+// neverExpire lists the keys that stay until somebody deletes them. A forgotten
+// expiry is the usual reason why Redis slowly fills up.
+func (s *Session) neverExpire(ctx context.Context, fresh bool) (tool.Page, error) {
+	if err := s.measure(ctx, fresh); err != nil {
+		return tool.Page{}, err
+	}
+	type group struct {
+		keys, memory int64
+	}
+	var stay []keySize
+	groups, total := map[string]group{}, int64(0)
+	for _, k := range s.sizes.sizes {
+		if k.left != forever {
+			continue
+		}
+		stay = append(stay, k)
+		total += k.memory
+		name, _, inside := strings.Cut(k.name, ":")
+		if inside {
+			name += ":"
+		} else {
+			name = "(no folder)"
+		}
+		g := groups[name]
+		groups[name] = group{g.keys + 1, g.memory + k.memory}
+	}
+	known := len(s.sizes.sizes)
+	page, err := s.sizePage(ctx, stay, total)
+	if err != nil {
+		return tool.Page{}, err
+	}
+	// The expiry is the same for all of these, so the column says nothing.
+	last := len(page.Grid.Columns) - 1
+	page.Grid.Columns = page.Grid.Columns[:last]
+	page.Grid.Columns[last-1].Name = "% OF THESE"
+	for i := range page.Grid.Rows {
+		page.Grid.Rows[i].Cells = page.Grid.Rows[i].Cells[:last]
+	}
+	switch {
+	case s.sizes.of.IsZero() || !s.sizes.complete():
+	case len(stay) == 0:
+		page.Text = "Every key has an expiry."
+		if known == 0 {
+			page.Text = "This database has no keys."
+		}
+		return page, nil
+	default:
+		page.Note = fmt.Sprintf("%.0f%% of all keys never expire: ", 100*float64(len(stay))/float64(known)) + page.Note
+	}
+	if len(groups) > 1 {
+		page.Grid.Title = "BIGGEST KEYS WITHOUT AN EXPIRY"
+		above := tool.Grid{Title: "WHERE THEY ARE", Columns: []tool.Column{{Name: "FOLDER"}, {Name: "KEYS", Kind: tool.Count}, {Name: "MEMORY", Kind: tool.Bytes}}}
+		names := slices.SortedFunc(maps.Keys(groups), func(a, b string) int {
+			return cmp.Or(cmp.Compare(groups[b].memory, groups[a].memory), cmp.Compare(a, b))
+		})
+		for _, name := range names[:min(len(names), foldersShown)] {
+			above.Rows = append(above.Rows, tool.Row{Cells: []string{name, whole(groups[name].keys), whole(groups[name].memory)}})
+		}
+		if len(names) > foldersShown {
+			above.Title = fmt.Sprintf("WHERE THEY ARE, THE %d BIGGEST OF %d FOLDERS", foldersShown, len(names))
+		}
+		page.Above = append(page.Above, above)
+	}
+	return page, nil
 }

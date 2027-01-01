@@ -171,7 +171,7 @@ func (s *Session) Title() string { return s.title }
 func (s *Session) Login() tool.Login { return s.login }
 
 func (s *Session) Tabs() []string {
-	return []string{"Overview", "Streams", "Keys", "Biggest keys", "Databases", "Slow log", "Clients"}
+	return []string{"Overview", "Streams", "Keys", "Biggest keys", "Never expire", "Databases", "Slow log", "Clients"}
 }
 
 func (s *Session) Close() { go s.client.Close() }

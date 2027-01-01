@@ -131,7 +131,7 @@ pod.
 | Key | Does |
 |---|---|
 | `↑` `↓` `enter` `esc` | move, open, back |
-| `←` | go to the sidebar |
+| `←` | go to the sidebar. There, `pgup` and `pgdn` go to the other groups |
 | `/` | find in what you see |
 | `:` | go to anything: a page, namespace, cluster or pod |
 | `n` `N` | next or previous problem |

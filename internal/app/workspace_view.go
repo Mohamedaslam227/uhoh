@@ -91,39 +91,6 @@ func (m Model) deskBar() string {
 	return fit(line, m.width-ansi.StringWidth(right)) + right
 }
 
-func (m Model) sidebar() []string {
-	t, d := m.theme, m.desk
-	entry := func(i int, name string) string {
-		style := t.text
-		if i == d.place {
-			style = t.key
-		}
-		return m.row(sidebarWidth, d.onSidebar && i == d.sidebarCursor, []cell{{style, name}})
-	}
-	lines, cursorLine, group := []string{entry(0, "Overview")}, 0, ""
-	for i, r := range kubernetes.Resources {
-		if r.Group != group {
-			group = r.Group
-			lines = append(lines, "  "+t.muted.Render(strings.ToUpper(group)))
-		}
-		if i+1 == d.sidebarCursor {
-			cursorLine = len(lines)
-		}
-		lines = append(lines, entry(i+1, r.Title))
-	}
-	lines = append(lines, "  "+t.muted.Render("DATA"))
-	for i, v := range podViews() {
-		place := len(kubernetes.Resources) + 1 + i
-		if place == d.sidebarCursor {
-			cursorLine = len(lines)
-		}
-		lines = append(lines, entry(place, v.title))
-	}
-	// On a short screen, scroll so the cursor stays visible.
-	top := max(0, min(cursorLine-m.bodyRows()/2, len(lines)-m.bodyRows()))
-	return lines[top:]
-}
-
 func (m Model) deskMain(width, height int) []string {
 	noData := len(m.namespaces) == 0
 	switch {
@@ -640,7 +607,7 @@ func (m Model) drawHelp() []string {
 	var lines []string
 	for _, k := range [][2]string{
 		{"", "MOVE"}, {"↑↓ or j k", "up and down"}, {"pgup pgdn", "one page"}, {"home end", "first and last"},
-		{"←", "go to the sidebar"}, {"enter", "open"}, {"esc", "back"},
+		{"←", "go to the sidebar"}, {"pgup pgdn", "in the sidebar: other group"}, {"enter", "open"}, {"esc", "back"},
 		{"", "FIND"}, {"/", "find in this list"}, {":", "go to anything: views, namespaces, clusters, pods"},
 		{"f", "choose a namespace"}, {"c", "switch cluster"}, {"n  N", "next or previous problem"},
 		{"", "SHOW"}, {"l", "logs of a pod, or of all pods of a Deployment, a Service and so on"}, {"enter", "on a Postgres or Redis pod: open the database"}, {"p", "open it as a pod instead"}, {"", "DO"}, {"a", "actions: shell, forward a port, restart, scale, change image, go back, edit"}, {"s", "sort pods by problems, CPU, memory, restarts or age"}, {"tab", "next tab of an open item"},
@@ -728,7 +695,7 @@ func (m Model) deskKeys(problem [2]string) [][2]string {
 	case m.help:
 		return [][2]string{{"any key", "close"}}
 	case d.onSidebar:
-		return [][2]string{{"↑↓", "move"}, {"enter", "open"}, {"esc", "back"}, {":", "go to"}, {"t", "map"}, {"?", "all keys"}, {"q", "quit"}}
+		return [][2]string{{"↑↓", "move"}, {"pgup/pgdn", "group"}, {"enter", "open"}, {"esc", "back"}, {":", "go to"}, {"t", "map"}, {"?", "all keys"}, {"q", "quit"}}
 	case d.detail != nil:
 		keys := [][2]string{{"tab", "next tab"}, {"↑↓", "scroll"}}
 		if d.detail.resource.Name == kubernetes.Pods.Name {

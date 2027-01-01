@@ -47,6 +47,7 @@ whole screen, so they work in every layout.
 | `app.go` | the `Model`, start and messages |
 | `keys.go` | keys that work everywhere |
 | `workspace*.go`, `map.go` | the layouts |
+| `sidebar.go` | the sidebar, and which groups are folded |
 | `views.go`, `sizing.go`, `checkup.go`, `security.go` | pod views |
 | `logs*.go` | logs |
 | `data*.go` | the pages of a tool |

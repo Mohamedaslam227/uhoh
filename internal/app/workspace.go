@@ -577,6 +577,10 @@ func (m *Model) sidebarKey(key string) tea.Cmd {
 		d.sidebarCursor = max(0, d.sidebarCursor-1)
 	case "down", "j":
 		d.sidebarCursor = min(last, d.sidebarCursor+1)
+	case "pgup":
+		d.sidebarCursor = groupBefore(d.sidebarCursor)
+	case "pgdown":
+		d.sidebarCursor = groupAfter(d.sidebarCursor)
 	case "home", "g":
 		d.sidebarCursor = 0
 	case "end", "G":
